@@ -43,6 +43,10 @@ video:
   min_duration_seconds: 2
   max_duration_seconds: 30
   generate_audio: false
+  poll_initial_seconds: 2
+  poll_max_seconds: 30
+  poll_timeout_seconds: 900
+  submit_retries: 5
 
 cost:
   currency: USD

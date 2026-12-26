@@ -4,14 +4,14 @@ Turn an article, a long post, or a kids-book marketing brief — plus images you
 
 This repository is a new project. It is not Hikaya.
 
-**Current status: Phase 0 and Phase 1.** The folder layout, settings, and character vault are built. The job runner, review gate, analyzer, planner, and assembler are not built yet. Later phases wait for approval before they start.
+**Current status: Phases 0–2.** The folder layout, settings, character vault, and video job runner are built. The review gate, analyzer, planner, and assembler are not built yet. Later phases wait for approval before they start.
 
 ## What you need
 
 - Python 3
 - PyYAML (`pip install -r requirements.txt`)
-- An [OpenRouter](https://openrouter.ai/) API key, only when generating missing character views
-- FFmpeg (Phase 6)
+- FFmpeg, to save the last frame of each clip
+- An [OpenRouter](https://openrouter.ai/) API key for live image or video generation
 
 Set the key in the environment. Do not paste it into `config/settings.yaml`.
 
@@ -27,7 +27,7 @@ The settings file names that variable as `openrouter.api_key_env`.
 characters/   one subfolder per character or anchor, each with manifest.json
 assets/       original images copied in at registration
 briefs/       content briefs
-shots/        generated clips and per-shot metadata
+shots/        generated clips, last frames, and per-shot metadata
 exports/      final reels and project summaries
 config/       settings.yaml
 logs/         generation cost log (created when a live generation runs)
@@ -42,10 +42,11 @@ videome/      Python package
 - Default and stronger models for LLM, image, and video
 - Allowed aspect ratios, with default `9:16`
 - Default resolution and clip duration
+- Video poll interval, timeout, and submit retries
 - Cost warnings and hard limits
 - Style presets: `kids_book`, `explainer`, `marketing`
 
-Phase 1 uses `models.image` (default `openai/gpt-image-2`) when it generates missing views. Change any model ID in this file; later code should read it from here.
+Phase 1 uses `models.image` (default `openai/gpt-image-2`). Phase 2 uses `models.video` (default `alibaba/wan-3.0`). Change any model ID in this file, or pass `--model` for one shot.
 
 ## How the phases will work
 
@@ -61,20 +62,20 @@ Store each character as a folder of reference images (front, side, 3/4, expressi
 
 Character consistency is required. You provide or approve the main characters.
 
-### Phase 2 — Job runner (not built)
+### Phase 2 — Job runner (done)
 
-A Python module talks to `https://openrouter.ai/api/v1/videos`. It will support text-to-video, image-to-video, character reference images, and first-frame / last-frame control.
+A Python module talks to `https://openrouter.ai/api/v1/videos` through the shared OpenRouter client. It supports text-to-video, image-to-video, character reference images, and first-frame / last-frame control.
 
 Rules for that runner:
 
 - Never mix reference images and frame images in the same request
 - Always send idempotency keys
-- Handle 402, 429, and 503; on 503, check whether the job already started before retrying
+- Handle 402, 429, and 503; on 503, retry with the same idempotency key so an already-started job is recovered instead of submitted twice
 - Poll with exponential backoff
 - Download the clip and save metadata (prompt, model, cost, references, duration, resolution)
 - Save the last frame of every successful clip for later chaining
 
-Interface: `generate_shot(shot_spec)` returns the clip path and metadata. All OpenRouter calls will go through one shared client. Every generation is logged with cost.
+Interface: `generate_shot(shot_spec)` returns the clip path and metadata. Every generation is logged with cost.
 
 ### Phase 3 — Review gate (not built)
 
@@ -145,10 +146,59 @@ from videome.vault import get_character_references
 paths = get_character_references("Mina")
 ```
 
+## How to run Phase 2
+
+Live generation needs `OPENROUTER_API_KEY`. If the key is missing, the command stops and says the live call was not run. It does not invent a clip.
+
+Text-to-video:
+
+```bash
+export OPENROUTER_API_KEY="your-key-here"
+python -m videome generate-shot --prompt "A fox walks through a sunny garden, gentle camera push-in"
+```
+
+Image-to-video, with optional last frame:
+
+```bash
+python -m videome generate-shot \
+  --prompt "The fox turns toward the camera" \
+  --first-frame characters/mina/front.png \
+  --last-frame shots/previous/last_frame.png
+```
+
+Reference images (character anchors). Do not combine these with `--first-frame` or `--last-frame`:
+
+```bash
+python -m videome generate-shot \
+  --prompt "The fox waves beside the kitchen table" \
+  --reference characters/mina/front.png \
+  --reference characters/mina/side.png
+```
+
+Each successful shot writes:
+
+```
+shots/<shot_id>/clip.mp4
+shots/<shot_id>/last_frame.png
+shots/<shot_id>/metadata.json
+shots/<shot_id>/job.json
+```
+
+Python interface:
+
+```python
+from videome.shots import generate_shot
+
+clip_path, metadata = generate_shot({
+    "prompt": "A fox walks through a sunny garden",
+    "reference_images": ["characters/mina/front.png"],
+})
+```
+
 Tests that do not need a live key:
 
 ```bash
-python -m unittest tests.test_vault
+python -m unittest tests.test_vault tests.test_shots
 ```
 
 ## Design rules

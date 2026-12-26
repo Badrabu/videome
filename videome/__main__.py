@@ -1,4 +1,4 @@
-"""Phase 1 command line: register characters and read reference paths."""
+"""Command line for the vault (Phase 1) and job runner (Phase 2)."""
 
 from __future__ import annotations
 
@@ -7,12 +7,13 @@ import json
 import sys
 
 from videome.openrouter_client import MissingAPIKeyError, OpenRouterError
+from videome.shots import ShotError, ShotRunner
 from videome.vault import Vault, VaultError
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Videome Phase 1 — character and asset vault"
+        description="Videome — character vault and video job runner"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -30,6 +31,19 @@ def main(argv: list[str] | None = None) -> int:
     fill.add_argument("name")
 
     sub.add_parser("list", help="List registered characters and anchors")
+
+    shot = sub.add_parser("generate-shot", help="Generate one video clip")
+    shot.add_argument("--prompt", required=True)
+    shot.add_argument("--shot-id")
+    shot.add_argument("--model")
+    shot.add_argument("--duration", type=int)
+    shot.add_argument("--resolution")
+    shot.add_argument("--aspect-ratio")
+    shot.add_argument("--image", help="First-frame image for image-to-video")
+    shot.add_argument("--first-frame")
+    shot.add_argument("--last-frame")
+    shot.add_argument("--reference", action="append", dest="references")
+    shot.add_argument("--idempotency-key")
 
     args = parser.parse_args(argv)
     vault = Vault()
@@ -59,10 +73,36 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "list":
             print(json.dumps(vault.list_entries(), indent=2))
             return 0
+
+        if args.command == "generate-shot":
+            spec = {"prompt": args.prompt}
+            if args.shot_id:
+                spec["shot_id"] = args.shot_id
+            if args.model:
+                spec["model"] = args.model
+            if args.duration is not None:
+                spec["duration"] = args.duration
+            if args.resolution:
+                spec["resolution"] = args.resolution
+            if args.aspect_ratio:
+                spec["aspect_ratio"] = args.aspect_ratio
+            if args.image:
+                spec["image"] = args.image
+            if args.first_frame:
+                spec["first_frame"] = args.first_frame
+            if args.last_frame:
+                spec["last_frame"] = args.last_frame
+            if args.references:
+                spec["reference_images"] = args.references
+            if args.idempotency_key:
+                spec["idempotency_key"] = args.idempotency_key
+            clip_path, metadata = ShotRunner().generate_shot(spec)
+            print(json.dumps({"clip_path": clip_path, "metadata": metadata}, indent=2))
+            return 0
     except MissingAPIKeyError as error:
         print(str(error), file=sys.stderr)
         return 2
-    except (VaultError, OpenRouterError) as error:
+    except (VaultError, ShotError, OpenRouterError) as error:
         print(str(error), file=sys.stderr)
         return 1
 

@@ -1,4 +1,4 @@
-"""Command line for the vault (Phase 1) and job runner (Phase 2)."""
+"""Command line for the vault, job runner, and review gate."""
 
 from __future__ import annotations
 
@@ -7,13 +7,14 @@ import json
 import sys
 
 from videome.openrouter_client import MissingAPIKeyError, OpenRouterError
+from videome.review import ReviewError, ReviewGate
 from videome.shots import ShotError, ShotRunner
 from videome.vault import Vault, VaultError
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Videome — character vault and video job runner"
+        description="Videome — character vault, video job runner, and review gate"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -44,6 +45,27 @@ def main(argv: list[str] | None = None) -> int:
     shot.add_argument("--last-frame")
     shot.add_argument("--reference", action="append", dest="references")
     shot.add_argument("--idempotency-key")
+    shot.add_argument(
+        "--review",
+        action="store_true",
+        help="After generation, pause for approve or reject",
+    )
+
+    review = sub.add_parser("review", help="Show a shot and approve or reject it")
+    review.add_argument("shot_id")
+    review.add_argument("--decision", choices=("approve", "reject"))
+    review.add_argument("--prompt", help="Slight prompt adjustment if regenerating")
+    review.add_argument("--regenerate", action="store_true")
+
+    approve = sub.add_parser("approve", help="Approve a shot and lock it into the sequence")
+    approve.add_argument("shot_id")
+
+    reject = sub.add_parser("reject", help="Reject a shot")
+    reject.add_argument("shot_id")
+    reject.add_argument("--prompt", help="Slight prompt adjustment if regenerating")
+    reject.add_argument("--regenerate", action="store_true")
+
+    sub.add_parser("sequence", help="List approved shots locked into the sequence")
 
     args = parser.parse_args(argv)
     vault = Vault()
@@ -98,11 +120,41 @@ def main(argv: list[str] | None = None) -> int:
                 spec["idempotency_key"] = args.idempotency_key
             clip_path, metadata = ShotRunner().generate_shot(spec)
             print(json.dumps({"clip_path": clip_path, "metadata": metadata}, indent=2))
+            if args.review:
+                reviewed = ReviewGate().review_shot(metadata["shot_id"])
+                print(json.dumps(reviewed, indent=2))
+            return 0
+
+        if args.command == "review":
+            reviewed = ReviewGate().review_shot(
+                args.shot_id,
+                decision=args.decision,
+                prompt=args.prompt,
+                regenerate=args.regenerate,
+            )
+            print(json.dumps(reviewed, indent=2))
+            return 0
+
+        if args.command == "approve":
+            print(json.dumps(ReviewGate().approve_shot(args.shot_id), indent=2))
+            return 0
+
+        if args.command == "reject":
+            reviewed = ReviewGate().reject_shot(
+                args.shot_id,
+                prompt=args.prompt,
+                regenerate=args.regenerate,
+            )
+            print(json.dumps(reviewed, indent=2))
+            return 0
+
+        if args.command == "sequence":
+            print(json.dumps(ReviewGate().get_approved_sequence(), indent=2))
             return 0
     except MissingAPIKeyError as error:
         print(str(error), file=sys.stderr)
         return 2
-    except (VaultError, ShotError, OpenRouterError) as error:
+    except (VaultError, ShotError, ReviewError, OpenRouterError) as error:
         print(str(error), file=sys.stderr)
         return 1
 

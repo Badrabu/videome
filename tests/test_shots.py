@@ -179,6 +179,8 @@ class ShotTests(unittest.TestCase):
         self.assertEqual(self.client.logs[0]["cost_usd"], 0.12)
         saved = json.loads((self.temp / "shots" / "shot-ok" / "metadata.json").read_text())
         self.assertEqual(saved["job_id"], "job-1")
+        self.assertEqual(saved["approval_status"], "pending")
+        self.assertFalse(saved["locked"])
 
     def test_503_retries_with_the_same_idempotency_key(self) -> None:
         self.client.submit_errors.append(

@@ -111,6 +111,8 @@ class ShotRunner:
             "clip_path": str(clip_path.resolve()),
             "last_frame_path": str(last_frame_path.resolve()),
             "mode": spec["mode"],
+            "approval_status": "pending",
+            "locked": False,
         }
         metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         self.client.log_video_generation(

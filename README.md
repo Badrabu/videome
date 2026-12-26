@@ -4,7 +4,7 @@ Turn an article, a long post, or a kids-book marketing brief — plus images you
 
 This repository is a new project. It is not Hikaya.
 
-**Current status: Phases 0–2.** The folder layout, settings, character vault, and video job runner are built. The review gate, analyzer, planner, and assembler are not built yet. Later phases wait for approval before they start.
+**Current status: Phases 0–3.** The folder layout, settings, character vault, video job runner, and review gate are built. The analyzer, planner, and assembler are not built yet. Later phases wait for approval before they start.
 
 ## What you need
 
@@ -77,7 +77,7 @@ Rules for that runner:
 
 Interface: `generate_shot(shot_spec)` returns the clip path and metadata. Every generation is logged with cost.
 
-### Phase 3 — Review gate (not built)
+### Phase 3 — Review gate (done)
 
 After each shot, pause and show the clip, the prompt, and the cost. You approve or reject. A reject can regenerate with the same anchors or a small prompt change. Only approved shots lock into the sequence. Approval lives in the shot metadata.
 
@@ -195,10 +195,51 @@ clip_path, metadata = generate_shot({
 })
 ```
 
+## How to run Phase 3
+
+Review works on a shot that already has `clip.mp4` and `metadata.json`. Approving or rejecting does not need an API key. Regeneration does.
+
+After generating a shot, pause for a decision:
+
+```bash
+python -m videome generate-shot --prompt "A fox walks through a sunny garden" --review
+```
+
+Or review a shot later:
+
+```bash
+python -m videome review shot-ok
+python -m videome approve shot-ok
+python -m videome reject shot-ok
+python -m videome sequence
+```
+
+The gate prints the clip path, prompt, and cost, then waits for approve or reject. Approve locks the shot into `shots/sequence.json`. Reject leaves it out.
+
+If you reject and want another take with the same anchors:
+
+```bash
+export OPENROUTER_API_KEY="your-key-here"
+python -m videome reject shot-ok --regenerate --prompt "A fox walks slowly through a sunny garden"
+```
+
+If `OPENROUTER_API_KEY` is not set, regeneration stops and says the live call was not run. It does not invent a new clip.
+
+Python interface:
+
+```python
+from videome.review import approve_shot, get_approved_sequence, reject_shot, review_shot
+
+review_shot("shot-ok")
+approve_shot("shot-ok")
+reject_shot("shot-ok", regenerate=True, prompt="A fox walks slowly")
+locked = get_approved_sequence()
+```
+
 Tests that do not need a live key:
 
 ```bash
-python -m unittest tests.test_vault tests.test_shots
+python -m unittest tests.test_vault tests.test_shots tests.test_review
 ```
 
 ## Design rules

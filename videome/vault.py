@@ -109,6 +109,18 @@ class Vault:
         self._write_manifest(folder, manifest)
         return manifest
 
+    def set_approved(self, character_name: str, approved: bool) -> dict:
+        folder, manifest = self._load_character(character_name)
+        if approved and not manifest.get("images"):
+            raise VaultError(f"{character_name} has no reference images to approve")
+        manifest["approved"] = bool(approved)
+        self._write_manifest(folder, manifest)
+        return manifest
+
+    def approve(self, character_name: str) -> dict:
+        """Mark a registered character or anchor as approved by the user."""
+        return self.set_approved(character_name, True)
+
     def fill_missing_views(self, character_name: str) -> dict:
         """Generate missing front/side/3/4 views when only 1–2 images exist."""
         folder, manifest = self._load_character(character_name)

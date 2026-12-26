@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Videome</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Videome</h1>
+      <p>Turn a brief or article plus images into a 9:16 reel.</p>
+    </div>
+    <div class="status" id="status">Loading…</div>
+  </header>
+
+  <p class="banner hidden" id="banner"></p>
+
+  <main>
+    <section>
+      <h2>1. Brief and images</h2>
+      <label for="brief-text">Article, post, or kids-book brief</label>
+      <textarea id="brief-text" rows="8" placeholder="Paste the article or marketing brief here."></textarea>
+      <label for="image-files">Images</label>
+      <input id="image-files" type="file" accept="image/*" multiple>
+      <div class="row">
+        <button type="button" id="upload-btn">Upload images</button>
+        <button type="button" id="analyze-btn">Analyze input</button>
+      </div>
+      <div class="thumbs" id="asset-list"></div>
+    </section>
+
+    <section>
+      <h2>2. Characters</h2>
+      <p class="hint">Register the people or anchors you want kept consistent, then approve them.</p>
+      <div class="grid">
+        <label>Name <input id="char-name" type="text" placeholder="Mina"></label>
+        <label>Kind
+          <select id="char-kind">
+            <option value="character">character</option>
+            <option value="anchor">anchor</option>
+          </select>
+        </label>
+        <label>Style notes <input id="char-notes" type="text" placeholder="orange fox, green scarf"></label>
+      </div>
+      <p class="hint">Select uploaded images to register:</p>
+      <div class="thumbs" id="register-picks"></div>
+      <button type="button" id="register-btn">Register character</button>
+      <div id="character-list"></div>
+    </section>
+
+    <section>
+      <h2>3. Content brief</h2>
+      <div id="brief-view" class="panel muted">Analyze the input to write a content brief.</div>
+    </section>
+
+    <section>
+      <h2>4. Shot plan</h2>
+      <div class="row">
+        <label>Style
+          <select id="style-select">
+            <option value="">From brief</option>
+            <option value="kids_book">kids_book</option>
+            <option value="explainer">explainer</option>
+            <option value="marketing">marketing</option>
+          </select>
+        </label>
+        <button type="button" id="plan-btn">Plan shots</button>
+      </div>
+      <div id="plan-view"></div>
+    </section>
+
+    <section>
+      <h2>5. Review clips</h2>
+      <p class="hint">Generate one shot at a time. Approve a clip to lock it into the reel.</p>
+      <div id="review-view"></div>
+    </section>
+
+    <section>
+      <h2>6. Export 9:16 reel</h2>
+      <div class="row checks">
+        <label><input id="opt-crossfade" type="checkbox"> Crossfade</label>
+        <label><input id="opt-chain" type="checkbox" checked> Chain last frames</label>
+        <label><input id="opt-voiceover" type="checkbox"> Voiceover (needs API key)</label>
+        <label><input id="opt-long" type="checkbox"> Also export longer cut</label>
+      </div>
+      <button type="button" id="export-btn">Export reel</button>
+      <div id="export-view"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

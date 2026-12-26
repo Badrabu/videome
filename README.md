@@ -4,7 +4,7 @@ Turn an article, a long post, or a kids-book marketing brief — plus images you
 
 This repository is a new project. It is not Hikaya.
 
-**Current status: Phases 0–6.** The folder layout, settings, character vault, video job runner, review gate, input analyzer, shot planner, and assembler are built.
+**Current status: Phases 0–6 plus a local web UI.** The folder layout, settings, character vault, video job runner, review gate, input analyzer, shot planner, and assembler are built. A simple local page wraps those same Python modules so you can make a reel without the command line.
 
 ## What you need
 
@@ -329,10 +329,34 @@ from videome.assembler import assemble_reel
 summary = assemble_reel(crossfade=True, long_version=True, music_path="assets/music.mp3")
 ```
 
+## Local web UI
+
+The UI is a thin local page over the existing pipeline. It does not rewrite generation, planning, or assembly.
+
+```bash
+pip install -r requirements.txt
+export OPENROUTER_API_KEY="your-key-here"
+python -m videome ui
+```
+
+Then open [http://127.0.0.1:8765](http://127.0.0.1:8765).
+
+In the page you can:
+
+- Paste an article, post, or kids-book brief and upload images
+- Register characters or anchors and approve them
+- Analyze the input, plan shots, generate each clip, and approve or reject it
+- Export a 9:16 reel
+- See cost when a live call returns one
+
+The server reads `OPENROUTER_API_KEY` from the environment. Do not put the key in `config/settings.yaml` or any other committed file. Registration, planning, approve/reject, and export without voiceover work without a key. Analyze, fill missing views, generate shots, regenerate, and voiceover need the key. If the key is missing, the page says the live call was not run. It does not invent a brief or a clip.
+
+Optional flags: `python -m videome ui --host 127.0.0.1 --port 8765`.
+
 Tests that do not need a live key:
 
 ```bash
-python -m unittest tests.test_vault tests.test_shots tests.test_review tests.test_analyzer tests.test_planner tests.test_assembler
+python -m unittest tests.test_vault tests.test_shots tests.test_review tests.test_analyzer tests.test_planner tests.test_assembler tests.test_web
 ```
 
 ## Design rules

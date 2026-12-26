@@ -33,6 +33,8 @@ def load_settings(path: Path | None = None) -> dict:
         raise SettingsError("settings.yaml must set openrouter.base_url")
 
     models = data.get("models") or {}
+    if not models.get("llm"):
+        raise SettingsError("settings.yaml must set models.llm")
     if not models.get("image"):
         raise SettingsError("settings.yaml must set models.image")
     if not models.get("video"):

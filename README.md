@@ -4,14 +4,14 @@ Turn an article, a long post, or a kids-book marketing brief — plus images you
 
 This repository is a new project. It is not Hikaya.
 
-**Current status: Phases 0–3.** The folder layout, settings, character vault, video job runner, and review gate are built. The analyzer, planner, and assembler are not built yet. Later phases wait for approval before they start.
+**Current status: Phases 0–4.** The folder layout, settings, character vault, video job runner, review gate, and input analyzer are built. The planner and assembler are not built yet. Later phases wait for approval before they start.
 
 ## What you need
 
 - Python 3
 - PyYAML (`pip install -r requirements.txt`)
 - FFmpeg, to save the last frame of each clip
-- An [OpenRouter](https://openrouter.ai/) API key for live image or video generation
+- An [OpenRouter](https://openrouter.ai/) API key for live image, video, or LLM calls
 
 Set the key in the environment. Do not paste it into `config/settings.yaml`.
 
@@ -81,7 +81,7 @@ Interface: `generate_shot(shot_spec)` returns the clip path and metadata. Every 
 
 After each shot, pause and show the clip, the prompt, and the cost. You approve or reject. A reject can regenerate with the same anchors or a small prompt change. Only approved shots lock into the sequence. Approval lives in the shot metadata.
 
-### Phase 4 — Input analyzer (not built)
+### Phase 4 — Input analyzer (done)
 
 Accept either an article or long post (text plus images) or a kids-book marketing brief. An OpenRouter LLM writes a Content Brief JSON: main message, beats, which images become anchors, which images to animate, suggested style preset, and rough shot count and duration.
 
@@ -236,10 +236,42 @@ reject_shot("shot-ok", regenerate=True, prompt="A fox walks slowly")
 locked = get_approved_sequence()
 ```
 
+## How to run Phase 4
+
+Live analysis needs `OPENROUTER_API_KEY`. If the key is missing, the command stops and says the live call was not run. It does not invent a Content Brief.
+
+Article or long post with images:
+
+```bash
+export OPENROUTER_API_KEY="your-key-here"
+python -m videome analyze \
+  --text-file article.txt \
+  --image assets/mina.png \
+  --image assets/garden.png
+```
+
+Kids-book marketing brief:
+
+```bash
+python -m videome analyze \
+  --text "Market the new activity book: Mina finds a lost star. Soft picture-book art." \
+  --image assets/mina.png
+```
+
+The analyzer writes `briefs/content_brief.json` with the main message, key points, beats, character-anchor images, images to animate, style (`kids_book`, `explainer`, or `marketing`), and rough shot count and duration.
+
+Python interface:
+
+```python
+from videome.analyzer import analyze_input
+
+path = analyze_input(article_text, ["assets/mina.png", "assets/garden.png"])
+```
+
 Tests that do not need a live key:
 
 ```bash
-python -m unittest tests.test_vault tests.test_shots tests.test_review
+python -m unittest tests.test_vault tests.test_shots tests.test_review tests.test_analyzer
 ```
 
 ## Design rules

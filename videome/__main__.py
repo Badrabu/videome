@@ -1,4 +1,4 @@
-"""Command line for the vault, job runner, review gate, and input analyzer."""
+"""Command line for the vault, job runner, review gate, analyzer, and planner."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 
 from videome.analyzer import Analyzer, AnalyzerError
 from videome.openrouter_client import MissingAPIKeyError, OpenRouterError
+from videome.planner import PlannerError, ShotPlanner
 from videome.review import ReviewError, ReviewGate
 from videome.shots import ShotError, ShotRunner
 from videome.vault import Vault, VaultError
@@ -16,7 +17,7 @@ from videome.vault import Vault, VaultError
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Videome — vault, job runner, review gate, and input analyzer"
+        description="Videome — vault, job runner, review gate, analyzer, and planner"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -74,6 +75,11 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("--text-file", help="Read the input text from a file")
     analyze.add_argument("--image", action="append", dest="images")
     analyze.add_argument("--output", help="Where to write content_brief.json")
+
+    plan = sub.add_parser("plan", help="Turn a Content Brief into ordered shot specs")
+    plan.add_argument("--brief", default="briefs/content_brief.json")
+    plan.add_argument("--style", choices=("kids_book", "explainer", "marketing"))
+    plan.add_argument("--output", help="Where to write shot_plan.json")
 
     args = parser.parse_args(argv)
     vault = Vault()
@@ -171,10 +177,26 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(path)
             return 0
+
+        if args.command == "plan":
+            shots = ShotPlanner().plan_shots(
+                args.brief,
+                style=args.style,
+                output_path=args.output,
+            )
+            print(json.dumps(shots, indent=2))
+            return 0
     except MissingAPIKeyError as error:
         print(str(error), file=sys.stderr)
         return 2
-    except (VaultError, ShotError, ReviewError, AnalyzerError, OpenRouterError) as error:
+    except (
+        VaultError,
+        ShotError,
+        ReviewError,
+        AnalyzerError,
+        PlannerError,
+        OpenRouterError,
+    ) as error:
         print(str(error), file=sys.stderr)
         return 1
 

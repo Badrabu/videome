@@ -23,6 +23,21 @@ models:
   video: alibaba/wan-3.0
   # Escalate for high motion or harder consistency (Phase 5 router).
   video_strong: alibaba/happywan
+  # Optional voiceover (Phase 6).
+  tts: mistralai/voxtral-mini-tts-2603
+
+tts:
+  voice: en_paul_neutral
+  response_format: mp3
+
+assembly:
+  width: 720
+  height: 1280
+  fps: 24
+  crossfade_seconds: 0.4
+  chain_hold_seconds: 0.12
+  music_volume: 0.18
+  voice_volume: 1.0
 
 video:
   default_aspect_ratio: "9:16"

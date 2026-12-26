@@ -4,14 +4,14 @@ Turn an article, a long post, or a kids-book marketing brief — plus images you
 
 This repository is a new project. It is not Hikaya.
 
-**Current status: Phases 0–5.** The folder layout, settings, character vault, video job runner, review gate, input analyzer, and shot planner are built. The assembler is not built yet. Later phases wait for approval before they start.
+**Current status: Phases 0–6.** The folder layout, settings, character vault, video job runner, review gate, input analyzer, shot planner, and assembler are built.
 
 ## What you need
 
 - Python 3
 - PyYAML (`pip install -r requirements.txt`)
-- FFmpeg, to save the last frame of each clip
-- An [OpenRouter](https://openrouter.ai/) API key for live image, video, or LLM calls
+- FFmpeg and ffprobe, to save last frames and assemble reels
+- An [OpenRouter](https://openrouter.ai/) API key for live image, video, LLM, or TTS calls
 
 Set the key in the environment. Do not paste it into `config/settings.yaml`.
 
@@ -39,7 +39,7 @@ videome/      Python package
 `config/settings.yaml` holds:
 
 - OpenRouter base URLs and the API key environment variable
-- Default and stronger models for LLM, image, and video
+- Default and stronger models for LLM, image, video, and TTS
 - Allowed aspect ratios, with default `9:16`
 - Default resolution and clip duration
 - Video poll interval, timeout, and submit retries
@@ -100,9 +100,11 @@ Router:
 
 Character anchors come from the vault automatically. Interface: `plan_shots(content_brief)` returns shot specs.
 
-### Phase 6 — Assembler and audio (not built)
+### Phase 6 — Assembler and audio (done)
 
-Take approved shots in order. FFmpeg stitches them, optional short crossfades, and last-frame to first-frame chaining. Optional TTS voiceover and optional background music. Export a vertical 9:16 reel, plus an optional longer cut. Save a project summary with total cost, models used, and the shot list.
+Take only approved shots in order. FFmpeg stitches them, optional short crossfades, and last-frame to first-frame chaining. Optional TTS voiceover and optional background music from a local file. Export a vertical 9:16 reel, plus an optional longer cut. Save a project summary with total cost, models used, and the shot list.
+
+Interface: `assemble_reel()` writes the reel and `exports/project_summary.json`.
 
 Longer videos come later by chaining short clips. Reels stay 9:16 first.
 
@@ -289,10 +291,48 @@ from videome.planner import plan_shots
 shots = plan_shots("briefs/content_brief.json")
 ```
 
+## How to run Phase 6
+
+Assembly needs FFmpeg. It uses only shots that were approved and locked into `shots/sequence.json`. Stitching, chaining, crossfades, and local music do not need an API key.
+
+```bash
+python -m videome export
+python -m videome export --crossfade --long
+python -m videome export --music assets/music.mp3
+```
+
+By default the assembler holds the previous shot's last frame for a short beat before the next clip, then scales every clip to 9:16. `--crossfade` adds a short fade. `--long` also writes `exports/reel-long.mp4` without crossfades, so that cut keeps the full shot lengths. `--no-chain` skips the last-frame hold.
+
+Voiceover uses OpenRouter TTS through the shared client. Text comes from `--voiceover-text`, otherwise the Content Brief, otherwise the approved shot descriptions.
+
+```bash
+export OPENROUTER_API_KEY="your-key-here"
+python -m videome export --voiceover --music assets/music.mp3
+```
+
+If `OPENROUTER_API_KEY` is not set, `--voiceover` stops and says the live call was not run. It does not invent audio. A successful export writes:
+
+```
+exports/reel.mp4
+exports/reel-long.mp4          # only with --long
+exports/voiceover.mp3          # only with --voiceover
+exports/project_summary.json
+```
+
+The summary lists total cost, models used, and the approved shot list.
+
+Python interface:
+
+```python
+from videome.assembler import assemble_reel
+
+summary = assemble_reel(crossfade=True, long_version=True, music_path="assets/music.mp3")
+```
+
 Tests that do not need a live key:
 
 ```bash
-python -m unittest tests.test_vault tests.test_shots tests.test_review tests.test_analyzer tests.test_planner
+python -m unittest tests.test_vault tests.test_shots tests.test_review tests.test_analyzer tests.test_planner tests.test_assembler
 ```
 
 ## Design rules

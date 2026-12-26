@@ -215,6 +215,72 @@ class OpenRouterClient:
             "response": response,
         }
 
+    def synthesize_speech(
+        self,
+        text: str,
+        *,
+        model: str | None = None,
+        voice: str | None = None,
+        response_format: str | None = None,
+        purpose: str = "tts",
+        extra_log: dict | None = None,
+    ) -> dict:
+        """Synthesize speech. Returns audio bytes, model, and cost when known."""
+        self.api_key()
+        spoken = (text or "").strip()
+        if not spoken:
+            raise OpenRouterError("TTS input text is empty")
+
+        tts = self.settings.get("tts") or {}
+        speech_model = model or (self.settings.get("models") or {}).get("tts")
+        if not speech_model:
+            raise OpenRouterError("settings.yaml must set models.tts for voiceover")
+        speech_voice = voice or tts.get("voice") or "en_paul_neutral"
+        audio_format = response_format or tts.get("response_format") or "mp3"
+        payload = {
+            "model": speech_model,
+            "input": spoken,
+            "voice": speech_voice,
+            "response_format": audio_format,
+        }
+        status, headers, raw = self._request(
+            "POST",
+            f"{self.base_url}/audio/speech",
+            payload=payload,
+            accept="audio/mpeg,audio/wav,application/octet-stream,application/json",
+        )
+        if status >= 400:
+            raise _http_error_from_bytes(status, raw, headers)
+        if not raw or raw[:1] in {b"{", b"["}:
+            raise OpenRouterError("OpenRouter TTS response was not audio")
+
+        generation_id = _header_value(headers, "x-generation-id")
+        cost = _header_cost(headers)
+        if self.settings.get("cost", {}).get("log_every_generation", True):
+            log_generation(
+                {
+                    "kind": "tts",
+                    "purpose": purpose,
+                    "model": speech_model,
+                    "cost_usd": cost,
+                    "voice": speech_voice,
+                    "characters": len(spoken),
+                    "generation_id": generation_id,
+                    **(extra_log or {}),
+                },
+                path=self.log_path,
+            )
+        _warn_if_costly(cost, self.settings)
+        media_type = "audio/mpeg" if audio_format == "mp3" else f"audio/{audio_format}"
+        return {
+            "audio_bytes": raw,
+            "media_type": media_type,
+            "model": speech_model,
+            "voice": speech_voice,
+            "cost_usd": cost,
+            "generation_id": generation_id,
+        }
+
     def _post(self, path: str, payload: dict) -> dict:
         return self._request_json("POST", f"{self.base_url}{path}", payload=payload)
 
@@ -369,6 +435,26 @@ def _parse_retry_after(headers: dict) -> float | None:
                 return float(value)
             except (TypeError, ValueError):
                 return None
+    return None
+
+
+def _header_value(headers: dict, name: str) -> str | None:
+    for key, value in headers.items():
+        if str(key).lower() == name.lower():
+            text = str(value).strip()
+            return text or None
+    return None
+
+
+def _header_cost(headers: dict) -> float | None:
+    for name in ("x-openrouter-cost", "x-cost"):
+        raw = _header_value(headers, name)
+        if raw is None:
+            continue
+        try:
+            return float(raw)
+        except ValueError:
+            return None
     return None
 
 

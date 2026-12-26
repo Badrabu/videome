@@ -1,4 +1,4 @@
-"""Command line for the vault, job runner, review gate, analyzer, and planner."""
+"""Command line for the vault, job runner, review gate, analyzer, planner, and assembler."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from videome.analyzer import Analyzer, AnalyzerError
+from videome.assembler import Assembler, AssemblerError
 from videome.openrouter_client import MissingAPIKeyError, OpenRouterError
 from videome.planner import PlannerError, ShotPlanner
 from videome.review import ReviewError, ReviewGate
@@ -17,7 +18,7 @@ from videome.vault import Vault, VaultError
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Videome — vault, job runner, review gate, analyzer, and planner"
+        description="Videome — vault, job runner, review gate, analyzer, planner, and assembler"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -80,6 +81,15 @@ def main(argv: list[str] | None = None) -> int:
     plan.add_argument("--brief", default="briefs/content_brief.json")
     plan.add_argument("--style", choices=("kids_book", "explainer", "marketing"))
     plan.add_argument("--output", help="Where to write shot_plan.json")
+
+    export = sub.add_parser("export", help="Assemble approved shots into a vertical reel")
+    export.add_argument("--crossfade", action="store_true")
+    export.add_argument("--no-chain", action="store_true", help="Skip last-frame chaining")
+    export.add_argument("--voiceover", action="store_true")
+    export.add_argument("--voiceover-text")
+    export.add_argument("--music", help="Local background music file")
+    export.add_argument("--long", action="store_true", help="Also export a longer cut")
+    export.add_argument("--brief", help="Content Brief used for voiceover text")
 
     args = parser.parse_args(argv)
     vault = Vault()
@@ -186,6 +196,19 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(json.dumps(shots, indent=2))
             return 0
+
+        if args.command == "export":
+            summary = Assembler().assemble_reel(
+                crossfade=args.crossfade,
+                chain_frames=not args.no_chain,
+                voiceover=args.voiceover,
+                voiceover_text=args.voiceover_text,
+                music_path=args.music,
+                long_version=args.long,
+                brief_path=args.brief,
+            )
+            print(json.dumps(summary, indent=2))
+            return 0
     except MissingAPIKeyError as error:
         print(str(error), file=sys.stderr)
         return 2
@@ -195,6 +218,7 @@ def main(argv: list[str] | None = None) -> int:
         ReviewError,
         AnalyzerError,
         PlannerError,
+        AssemblerError,
         OpenRouterError,
     ) as error:
         print(str(error), file=sys.stderr)

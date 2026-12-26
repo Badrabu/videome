@@ -1,11 +1,13 @@
-"""Command line for the vault, job runner, and review gate."""
+"""Command line for the vault, job runner, review gate, and input analyzer."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from pathlib import Path
 
+from videome.analyzer import Analyzer, AnalyzerError
 from videome.openrouter_client import MissingAPIKeyError, OpenRouterError
 from videome.review import ReviewError, ReviewGate
 from videome.shots import ShotError, ShotRunner
@@ -14,7 +16,7 @@ from videome.vault import Vault, VaultError
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Videome — character vault, video job runner, and review gate"
+        description="Videome — vault, job runner, review gate, and input analyzer"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -66,6 +68,12 @@ def main(argv: list[str] | None = None) -> int:
     reject.add_argument("--regenerate", action="store_true")
 
     sub.add_parser("sequence", help="List approved shots locked into the sequence")
+
+    analyze = sub.add_parser("analyze", help="Turn text and images into content_brief.json")
+    analyze.add_argument("--text", help="Article, post, or marketing brief text")
+    analyze.add_argument("--text-file", help="Read the input text from a file")
+    analyze.add_argument("--image", action="append", dest="images")
+    analyze.add_argument("--output", help="Where to write content_brief.json")
 
     args = parser.parse_args(argv)
     vault = Vault()
@@ -151,10 +159,22 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "sequence":
             print(json.dumps(ReviewGate().get_approved_sequence(), indent=2))
             return 0
+
+        if args.command == "analyze":
+            text = args.text or ""
+            if args.text_file:
+                text = Path(args.text_file).read_text(encoding="utf-8")
+            path = Analyzer().analyze_input(
+                text,
+                args.images or [],
+                output_path=args.output,
+            )
+            print(path)
+            return 0
     except MissingAPIKeyError as error:
         print(str(error), file=sys.stderr)
         return 2
-    except (VaultError, ShotError, ReviewError, OpenRouterError) as error:
+    except (VaultError, ShotError, ReviewError, AnalyzerError, OpenRouterError) as error:
         print(str(error), file=sys.stderr)
         return 1
 

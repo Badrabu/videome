@@ -172,6 +172,49 @@ class OpenRouterClient:
             return
         log_generation({"kind": "video", **record}, path=self.log_path)
 
+    def complete_chat(
+        self,
+        messages: list[dict],
+        *,
+        model: str | None = None,
+        response_format: dict | None = None,
+        purpose: str = "chat",
+        extra_log: dict | None = None,
+    ) -> dict:
+        """Call chat completions. Returns text, model, cost, and raw response."""
+        self.api_key()
+        chat_model = model or self.settings["models"]["llm"]
+        payload = {
+            "model": chat_model,
+            "messages": messages,
+        }
+        if response_format:
+            payload["response_format"] = response_format
+
+        response = self._post("/chat/completions", payload)
+        text = _chat_text(response)
+        usage = response.get("usage") or {}
+        cost = usage.get("cost")
+        if self.settings.get("cost", {}).get("log_every_generation", True):
+            log_generation(
+                {
+                    "kind": "llm",
+                    "purpose": purpose,
+                    "model": chat_model,
+                    "cost_usd": cost,
+                    **(extra_log or {}),
+                },
+                path=self.log_path,
+            )
+        _warn_if_costly(cost, self.settings)
+        return {
+            "text": text,
+            "model": chat_model,
+            "cost_usd": cost,
+            "usage": usage,
+            "response": response,
+        }
+
     def _post(self, path: str, payload: dict) -> dict:
         return self._request_json("POST", f"{self.base_url}{path}", payload=payload)
 
@@ -244,6 +287,25 @@ class OpenRouterClient:
             raise OpenRouterError(f"Refusing non-OpenRouter video URL: {url}")
         if "/api/v1/videos/" not in parsed.path:
             raise OpenRouterError(f"Expected an OpenRouter video URL: {url}")
+
+
+def _chat_text(response: dict) -> str:
+    choices = response.get("choices") or []
+    if not choices:
+        raise OpenRouterError("OpenRouter chat response contained no choices")
+    message = choices[0].get("message") or {}
+    content = message.get("content")
+    if isinstance(content, str) and content.strip():
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text":
+                parts.append(str(item.get("text") or ""))
+        text = "".join(parts).strip()
+        if text:
+            return text
+    raise OpenRouterError("OpenRouter chat response contained no text")
 
 
 def image_data_payload(path: Path) -> dict:

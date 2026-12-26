@@ -8,9 +8,16 @@ import mimetypes
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlparse
 
 from videome.costlog import log_generation
 from videome.settings import api_key_env_name, load_settings, read_api_key
+
+ALLOWED_API_HOSTS = {
+    "openrouter.ai",
+    "eu.openrouter.ai",
+    "us.openrouter.ai",
+}
 
 
 class OpenRouterError(RuntimeError):
@@ -21,12 +28,32 @@ class MissingAPIKeyError(OpenRouterError):
     """Raised when the environment variable named in settings is empty."""
 
 
+class OpenRouterHTTPError(OpenRouterError):
+    """Raised for a non-success HTTP response, with status and Retry-After."""
+
+    def __init__(
+        self,
+        status_code: int,
+        message: str,
+        *,
+        retry_after: float | None = None,
+        body: dict | None = None,
+    ):
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after = retry_after
+        self.body = body or {}
+
+
 class OpenRouterClient:
     def __init__(self, settings: dict | None = None, log_path: Path | None = None):
         self.settings = settings if settings is not None else load_settings()
         self.log_path = log_path
         openrouter = self.settings["openrouter"]
         self.base_url = str(openrouter["base_url"]).rstrip("/")
+        self.videos_url = str(
+            openrouter.get("videos_url") or f"{self.base_url}/videos"
+        ).rstrip("/")
         self.api_key_env = api_key_env_name(self.settings)
         self.timeout_seconds = 120
 
@@ -64,7 +91,7 @@ class OpenRouterClient:
         }
         if reference_paths:
             payload["input_references"] = [
-                _reference_payload(path) for path in reference_paths
+                image_data_payload(path) for path in reference_paths
             ]
 
         response = self._post("/images", payload)
@@ -72,20 +99,14 @@ class OpenRouterClient:
         usage = response.get("usage") or {}
         cost = usage.get("cost")
 
-        if self.settings.get("cost", {}).get("log_every_generation", True):
-            log_generation(
-                {
-                    "kind": "image",
-                    "purpose": purpose,
-                    "model": image_model,
-                    "cost_usd": cost,
-                    "prompt": prompt,
-                    "reference_count": len(reference_paths or []),
-                    **(extra_log or {}),
-                },
-                path=self.log_path,
-            )
-
+        self.log_image_generation(
+            model=image_model,
+            prompt=prompt,
+            cost=cost,
+            purpose=purpose,
+            reference_count=len(reference_paths or []),
+            extra_log=extra_log,
+        )
         _warn_if_costly(cost, self.settings)
         return {
             "image_bytes": image_bytes,
@@ -95,36 +116,118 @@ class OpenRouterClient:
             "usage": usage,
         }
 
-    def _post(self, path: str, payload: dict) -> dict:
-        body = json.dumps(payload).encode("utf-8")
-        request = urllib.request.Request(
-            f"{self.base_url}{path}",
-            data=body,
-            method="POST",
-            headers=self._headers(),
+    def submit_video(self, payload: dict, idempotency_key: str) -> dict:
+        """Submit a video job. Always sends Idempotency-Key."""
+        if not idempotency_key or len(idempotency_key) > 255:
+            raise OpenRouterError("Idempotency-Key must be 1-255 characters")
+        return self._request_json(
+            "POST",
+            self.videos_url,
+            payload=payload,
+            extra_headers={"Idempotency-Key": idempotency_key},
         )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
-                raw = response.read().decode("utf-8")
-        except urllib.error.HTTPError as error:
-            raise OpenRouterError(_http_error_message(error)) from error
-        except urllib.error.URLError as error:
-            raise OpenRouterError(f"OpenRouter request failed: {error.reason}") from error
 
+    def poll_video(self, polling_url: str) -> dict:
+        self._assert_openrouter_video_url(polling_url)
+        return self._request_json("GET", polling_url)
+
+    def download_video(self, content_url: str) -> bytes:
+        self._assert_openrouter_video_url(content_url)
+        status, _headers, body = self._request(
+            "GET",
+            content_url,
+            accept="video/mp4,application/octet-stream,*/*",
+        )
+        if status >= 400:
+            raise _http_error_from_bytes(status, body, {})
+        return body
+
+    def log_image_generation(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        cost: object,
+        purpose: str,
+        reference_count: int,
+        extra_log: dict | None = None,
+    ) -> None:
+        if not self.settings.get("cost", {}).get("log_every_generation", True):
+            return
+        log_generation(
+            {
+                "kind": "image",
+                "purpose": purpose,
+                "model": model,
+                "cost_usd": cost,
+                "prompt": prompt,
+                "reference_count": reference_count,
+                **(extra_log or {}),
+            },
+            path=self.log_path,
+        )
+
+    def log_video_generation(self, record: dict) -> None:
+        if not self.settings.get("cost", {}).get("log_every_generation", True):
+            return
+        log_generation({"kind": "video", **record}, path=self.log_path)
+
+    def _post(self, path: str, payload: dict) -> dict:
+        return self._request_json("POST", f"{self.base_url}{path}", payload=payload)
+
+    def _request_json(
+        self,
+        method: str,
+        url: str,
+        payload: dict | None = None,
+        extra_headers: dict | None = None,
+    ) -> dict:
+        status, headers, raw = self._request(
+            method,
+            url,
+            payload=payload,
+            extra_headers=extra_headers,
+            accept="application/json",
+        )
+        if status >= 400:
+            raise _http_error_from_bytes(status, raw, headers)
         try:
-            data = json.loads(raw)
-        except json.JSONDecodeError as error:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
             raise OpenRouterError("OpenRouter returned a non-JSON response") from error
-
         if not isinstance(data, dict):
             raise OpenRouterError("OpenRouter returned an unexpected response shape")
         return data
 
-    def _headers(self) -> dict[str, str]:
+    def _request(
+        self,
+        method: str,
+        url: str,
+        payload: dict | None = None,
+        extra_headers: dict | None = None,
+        accept: str = "application/json",
+    ) -> tuple[int, dict, bytes]:
+        headers = self._headers(accept=accept)
+        if extra_headers:
+            headers.update(extra_headers)
+        body = None if payload is None else json.dumps(payload).encode("utf-8")
+        request = urllib.request.Request(url, data=body, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+                return response.status, dict(response.headers), response.read()
+        except urllib.error.HTTPError as error:
+            raw = error.read()
+            headers = dict(error.headers or {})
+            return error.code, headers, raw
+        except urllib.error.URLError as error:
+            raise OpenRouterError(f"OpenRouter request failed: {error.reason}") from error
+
+    def _headers(self, accept: str = "application/json") -> dict[str, str]:
         openrouter = self.settings["openrouter"]
         headers = {
             "Authorization": f"Bearer {self.api_key()}",
             "Content-Type": "application/json",
+            "Accept": accept,
         }
         referer = str(openrouter.get("http_referer") or "").strip()
         title = str(openrouter.get("app_title") or "").strip()
@@ -134,8 +237,16 @@ class OpenRouterClient:
             headers["X-Title"] = title
         return headers
 
+    def _assert_openrouter_video_url(self, url: str) -> None:
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or host not in ALLOWED_API_HOSTS:
+            raise OpenRouterError(f"Refusing non-OpenRouter video URL: {url}")
+        if "/api/v1/videos/" not in parsed.path:
+            raise OpenRouterError(f"Expected an OpenRouter video URL: {url}")
 
-def _reference_payload(path: Path) -> dict:
+
+def image_data_payload(path: Path) -> dict:
     image_path = Path(path)
     if not image_path.is_file():
         raise OpenRouterError(f"Reference image not found: {image_path}")
@@ -168,14 +279,35 @@ def _decode_image(response: dict) -> tuple[bytes, str]:
         raise OpenRouterError(f"Could not download generated image: {error.reason}") from error
 
 
-def _http_error_message(error: urllib.error.HTTPError) -> str:
-    detail = error.read().decode("utf-8", errors="replace")
+def _http_error_from_bytes(status: int, raw: bytes, headers: dict) -> OpenRouterHTTPError:
+    detail = raw.decode("utf-8", errors="replace")
+    parsed: dict = {}
     try:
-        parsed = json.loads(detail)
-        message = (parsed.get("error") or {}).get("message") or detail
+        loaded = json.loads(detail)
+        if isinstance(loaded, dict):
+            parsed = loaded
+            message = (loaded.get("error") or {}).get("message") or detail
+        else:
+            message = detail
     except json.JSONDecodeError:
-        message = detail or error.reason
-    return f"OpenRouter HTTP {error.code}: {message}"
+        message = detail or f"HTTP {status}"
+    retry_after = _parse_retry_after(headers)
+    return OpenRouterHTTPError(
+        status,
+        f"OpenRouter HTTP {status}: {message}",
+        retry_after=retry_after,
+        body=parsed,
+    )
+
+
+def _parse_retry_after(headers: dict) -> float | None:
+    for key, value in headers.items():
+        if str(key).lower() == "retry-after":
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                return None
+    return None
 
 
 def _warn_if_costly(cost: object, settings: dict) -> None:

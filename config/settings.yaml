@@ -1,0 +1,80 @@
+# Personal AI video pipeline — Phase 0 settings
+# Later phases will load this file. Do not put a real API key here.
+
+openrouter:
+  # The key is read from this environment variable at runtime.
+  api_key_env: OPENROUTER_API_KEY
+  base_url: https://openrouter.ai/api/v1
+  videos_url: https://openrouter.ai/api/v1/videos
+  # Optional ranking headers. Leave blank if unused.
+  http_referer: ""
+  app_title: personal-video-pipeline
+
+# Model IDs are OpenRouter slugs. Change them here; later phases should not hardcode names.
+# Prefer the cheaper option when quality is acceptable.
+models:
+  # Structured briefs and shot planning (Phases 4–5).
+  llm: google/gemini-3.5-flash-lite
+  llm_strong: google/gemini-3.8-flash
+  # Missing character views (Phase 1). Accepts reference images.
+  image: openai/gpt-image-2
+  image_strong: google/gemini-3.1-flash-image
+  # Default video model: cheapest current Wan-family model on OpenRouter.
+  video: alibaba/wan-3.0
+  # Escalate for high motion or harder consistency (Phase 5 router).
+  video_strong: alibaba/happywan
+
+video:
+  default_aspect_ratio: "9:16"
+  allowed_aspect_ratios:
+    - "9:16"
+    - "16:9"
+    - "1:1"
+    - "4:3"
+    - "3:4"
+    - "21:9"
+  # Wan 3.0 defaults to 1080p on the provider; 720p is the cheaper working default.
+  default_resolution: "720p"
+  allowed_resolutions:
+    - "480p"
+    - "720p"
+    - "1080p"
+  default_duration_seconds: 5
+  min_duration_seconds: 2
+  max_duration_seconds: 30
+  generate_audio: false
+
+cost:
+  currency: USD
+  # Soft warnings. Later phases should log and continue after a warning.
+  warn_per_shot_usd: 0.50
+  warn_per_project_usd: 5.00
+  warn_per_day_usd: 10.00
+  # Hard stops. Later phases should refuse a generation that would exceed these.
+  max_per_shot_usd: 2.00
+  max_per_project_usd: 20.00
+  max_per_day_usd: 40.00
+  log_every_generation: true
+
+style_presets:
+  kids_book:
+    description: Gentle illustrated look for kids activity-book stories and pages.
+    visual_style: soft picture-book illustration, warm light, simple shapes, friendly faces
+    pacing: slow
+    default_shot_duration_seconds: 5
+    camera: gentle push-in or locked-off frame
+    prompt_suffix: children's picture book style, wholesome, no text overlays
+  explainer:
+    description: Clear educational clips from an article or long post.
+    visual_style: clean documentary illustration, readable staging, natural color
+    pacing: steady
+    default_shot_duration_seconds: 6
+    camera: simple motivated moves, one idea per shot
+    prompt_suffix: clear explainer video, uncluttered composition, no on-screen text
+  marketing:
+    description: Short vertical promo clips for kids activity books.
+    visual_style: bright commercial illustration, product-forward, high clarity
+    pacing: brisk
+    default_shot_duration_seconds: 4
+    camera: punchy open, product or character hero frame
+    prompt_suffix: vertical social reel, inviting, kid-safe, no logos unless provided

@@ -1,4 +1,4 @@
-# Personal AI video pipeline — Phase 0 settings
+# Videome settings
 # Later phases will load this file. Do not put a real API key here.
 
 openrouter:
@@ -8,7 +8,7 @@ openrouter:
   videos_url: https://openrouter.ai/api/v1/videos
   # Optional ranking headers. Leave blank if unused.
   http_referer: ""
-  app_title: personal-video-pipeline
+  app_title: videome
 
 # Model IDs are OpenRouter slugs. Change them here; later phases should not hardcode names.
 # Prefer the cheaper option when quality is acceptable.

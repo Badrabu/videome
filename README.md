@@ -4,7 +4,7 @@ Turn an article, a long post, or a kids-book marketing brief — plus images you
 
 This repository is a new project. It is not Hikaya.
 
-**Current status: Phases 0–4.** The folder layout, settings, character vault, video job runner, review gate, and input analyzer are built. The planner and assembler are not built yet. Later phases wait for approval before they start.
+**Current status: Phases 0–5.** The folder layout, settings, character vault, video job runner, review gate, input analyzer, and shot planner are built. The assembler is not built yet. Later phases wait for approval before they start.
 
 ## What you need
 
@@ -87,11 +87,11 @@ Accept either an article or long post (text plus images) or a kids-book marketin
 
 Interface: `analyze_input(text, image_paths)` writes `content_brief.json`.
 
-### Phase 5 — Shot planner and model router (not built)
+### Phase 5 — Shot planner and model router (done)
 
 Turn a Content Brief, a style preset, and the vault into an ordered shot list. Each shot has duration, aspect ratio, camera and action, character references, whether to chain first/last frames, and a recommended model.
 
-Router sketch:
+Router:
 
 - Missing character view → image model
 - Animate an existing photo or illustration → image-to-video
@@ -268,10 +268,31 @@ from videome.analyzer import analyze_input
 path = analyze_input(article_text, ["assets/mina.png", "assets/garden.png"])
 ```
 
+## How to run Phase 5
+
+Planning is local. It reads the Content Brief, the chosen style preset, and the vault. It does not call OpenRouter and does not need `OPENROUTER_API_KEY`. It does not generate images or clips.
+
+Register characters first, then plan from the brief written in Phase 4:
+
+```bash
+python -m videome plan --brief briefs/content_brief.json
+python -m videome plan --brief briefs/content_brief.json --style kids_book
+```
+
+The planner writes `briefs/shot_plan.json`. Missing character views are planned first and routed to the image model. Beats that animate an existing image become image-to-video shots. New scenes with vault characters become Wan-family reference shots. High-motion beats use the stronger video model. Reference images and first/last frames are never mixed on the same shot. Later shots without references are marked to chain from the previous last frame.
+
+Python interface:
+
+```python
+from videome.planner import plan_shots
+
+shots = plan_shots("briefs/content_brief.json")
+```
+
 Tests that do not need a live key:
 
 ```bash
-python -m unittest tests.test_vault tests.test_shots tests.test_review tests.test_analyzer
+python -m unittest tests.test_vault tests.test_shots tests.test_review tests.test_analyzer tests.test_planner
 ```
 
 ## Design rules

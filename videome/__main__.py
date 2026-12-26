@@ -1,4 +1,4 @@
-"""Command line for the vault, job runner, review gate, analyzer, planner, and assembler."""
+"""Command line for the vault, job runner, review gate, analyzer, planner, assembler, and local UI."""
 
 from __future__ import annotations
 
@@ -90,6 +90,10 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--music", help="Local background music file")
     export.add_argument("--long", action="store_true", help="Also export a longer cut")
     export.add_argument("--brief", help="Content Brief used for voiceover text")
+
+    ui = sub.add_parser("ui", help="Open the local web UI")
+    ui.add_argument("--host", default="127.0.0.1")
+    ui.add_argument("--port", type=int, default=8765)
 
     args = parser.parse_args(argv)
     vault = Vault()
@@ -195,6 +199,12 @@ def main(argv: list[str] | None = None) -> int:
                 output_path=args.output,
             )
             print(json.dumps(shots, indent=2))
+            return 0
+
+        if args.command == "ui":
+            from videome.web import serve
+
+            serve(host=args.host, port=args.port)
             return 0
 
         if args.command == "export":

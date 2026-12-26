@@ -1,15 +1,16 @@
-# Personal AI video pipeline
+# Videome
 
 Turn an article, a long post, or a kids-book marketing brief — plus images you already have — into short vertical reels. OpenRouter is the only model backend. Nothing large is downloaded locally.
 
 This repository is a new project. It is not Hikaya.
 
-**Current status: Phase 0 only.** Folders, `config/settings.yaml`, and this README exist. The vault, job runner, review gate, analyzer, planner, and assembler are not built yet. Later phases wait for approval before they start.
+**Current status: Phase 0 and Phase 1.** The folder layout, settings, and character vault are built. The job runner, review gate, analyzer, planner, and assembler are not built yet. Later phases wait for approval before they start.
 
 ## What you need
 
-- Python 3 (later phases; Phase 0 has no code to run)
-- An [OpenRouter](https://openrouter.ai/) API key
+- Python 3
+- PyYAML (`pip install -r requirements.txt`)
+- An [OpenRouter](https://openrouter.ai/) API key, only when generating missing character views
 - FFmpeg (Phase 6)
 
 Set the key in the environment. Do not paste it into `config/settings.yaml`.
@@ -23,15 +24,15 @@ The settings file names that variable as `openrouter.api_key_env`.
 ## Folder layout
 
 ```
-characters/   one subfolder per approved character (Phase 1)
-assets/       original images from posts and articles
+characters/   one subfolder per character or anchor, each with manifest.json
+assets/       original images copied in at registration
 briefs/       content briefs
 shots/        generated clips and per-shot metadata
 exports/      final reels and project summaries
 config/       settings.yaml
+logs/         generation cost log (created when a live generation runs)
+videome/      Python package
 ```
-
-Empty folders are kept with `.gitkeep`. Put each character in its own folder under `characters/` when Phase 1 lands.
 
 ## Settings
 
@@ -44,7 +45,7 @@ Empty folders are kept with `.gitkeep`. Put each character in its own folder und
 - Cost warnings and hard limits
 - Style presets: `kids_book`, `explainer`, `marketing`
 
-Default video model is `alibaba/wan-3.0`, the cheapest current Wan-family model on OpenRouter. Stronger routing can use `alibaba/happywan`. Change any model ID in this file; later code should read it from here.
+Phase 1 uses `models.image` (default `openai/gpt-image-2`) when it generates missing views. Change any model ID in this file; later code should read it from here.
 
 ## How the phases will work
 
@@ -52,9 +53,9 @@ Build one phase at a time. After each phase, stop and wait for confirmation.
 
 ### Phase 0 — Project foundation (done)
 
-Create the folders, settings, and this README. No generation yet.
+Create the folders, settings, and this README.
 
-### Phase 1 — Character and asset vault (not built)
+### Phase 1 — Character and asset vault (done)
 
 Store each character as a folder of reference images (front, side, 3/4, expression when available) plus a `manifest.json` with paths and short style notes. Register an existing article or post image as a character or anchor. If only one or two images exist, generate missing views with the OpenRouter image model. Interface: `get_character_references(character_name)` returns image paths.
 
@@ -104,11 +105,51 @@ Take approved shots in order. FFmpeg stitches them, optional short crossfades, a
 
 Longer videos come later by chaining short clips. Reels stay 9:16 first.
 
-## How to run
+## How to run Phase 1
 
-Phase 0 has nothing to execute. Confirm the tree and `config/settings.yaml`, then approve Phase 1.
+Install the one dependency, then register images and read them back. Registration and `refs` do not need an API key.
 
-When later phases exist, each one should be runnable on its own against these folders and this settings file.
+```bash
+pip install -r requirements.txt
+
+python -m videome register \
+  --name "Mina" \
+  --image assets/mina-front.png \
+  --view front \
+  --style-notes "orange fox, green scarf"
+
+python -m videome register \
+  --name "Kitchen" \
+  --kind anchor \
+  --image assets/kitchen.png \
+  --style-notes "warm indoor light"
+
+python -m videome refs Mina
+python -m videome list
+```
+
+If a character has only one or two images, generate the missing front, side, and 3/4 views:
+
+```bash
+export OPENROUTER_API_KEY="your-key-here"
+python -m videome fill-views Mina
+```
+
+If `OPENROUTER_API_KEY` is not set, `fill-views` stops and says so. It does not invent images. Each successful generation appends model, prompt, and cost to `logs/generations.jsonl`.
+
+Python interface:
+
+```python
+from videome.vault import get_character_references
+
+paths = get_character_references("Mina")
+```
+
+Tests that do not need a live key:
+
+```bash
+python -m unittest tests.test_vault
+```
 
 ## Design rules
 

@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -85,6 +86,8 @@ def list_models(kind: str):
         raise
     except Exception as error:  # network or API failure
         raise HTTPException(502, f"Could not load models from OpenRouter: {error}")
+    if kind == "video":
+        raw = [m for m in raw if "upscale" not in m["id"]]
     out = []
     for m in raw:
         pricing = m.get("pricing") or {}
@@ -256,12 +259,8 @@ def reject(shot_id: str):
 # ---------- export, cost, vault ----------
 @app.post("/api/export")
 def export(body: dict | None = None):
-    body = body or {}
     try:
-        return Assembler().assemble_reel(
-            crossfade=bool(body.get("crossfade")),
-            voiceover=bool(body.get("voiceover")),
-        )
+        return _export(body or {})
     except Exception as error:
         raise HTTPException(400, str(error))
 
@@ -300,6 +299,137 @@ def add_character(name: str = Form(...), kind: str = Form("character"),
     except Exception as error:
         raise HTTPException(400, str(error))
 
+
+
+# ---------- orchestrator ----------
+_run: dict = {"state": "idle", "log": [], "current": None}
+_stop = threading.Event()
+
+
+def _log(message: str) -> None:
+    _run["log"].append(message)
+    del _run["log"][:-200]
+
+
+def _spent() -> float:
+    return cost()["total_usd"]
+
+
+def _orchestrate(opts: dict) -> None:
+    try:
+        shots = [s for s in _plan_shots() if s.get("kind") == "video"]
+        limit = load_settings().get("cost", {}).get("max_per_project_usd")
+        for shot in shots:
+            sid = shot["shot_id"]
+            if _stop.is_set():
+                _run["state"] = "stopped"; _log("Stopped."); return
+            meta = _shot_meta(sid) or {}
+            if meta.get("approval_status") == "approved":
+                _log(f"{sid}: already approved, skipping"); continue
+            if limit and _spent() >= float(limit):
+                _run["state"] = "error"; _log(f"Cost limit ${limit} reached. Stopped before {sid}."); return
+            _run["current"] = sid
+            _log(f"{sid}: generating")
+            _jobs[sid] = {"state": "running"}
+            _generate(shot, None, bool(meta))
+            if _jobs[sid].get("state") == "error":
+                _run["state"] = "error"; _log(f"{sid}: {_jobs[sid]['error']}"); return
+            if opts.get("auto_approve"):
+                ReviewGate().approve_shot(sid); _log(f"{sid}: auto-approved")
+            else:
+                _run["state"] = "waiting"; _log(f"{sid}: waiting for your approve or reject")
+                while not _stop.is_set():
+                    status = (_shot_meta(sid) or {}).get("approval_status")
+                    if status in ("approved", "rejected"):
+                        break
+                    time.sleep(2)
+                _run["state"] = "running"
+                _log(f"{sid}: {(_shot_meta(sid) or {}).get('approval_status')}")
+        if _stop.is_set():
+            _run["state"] = "stopped"; return
+        _run["current"] = None
+        if not ReviewGate().get_approved_sequence():
+            _run["state"] = "error"; _log("No approved shots, nothing to export."); return
+        _log("Exporting reel")
+        summary = _export(opts)
+        _log(f"Done: {summary.get('reel_path')}")
+        _run["state"] = "done"
+    except Exception as error:
+        _run["state"] = "error"; _log(f"Error: {error}")
+
+
+@app.post("/api/run")
+def start_run(body: dict | None = None):
+    if _run["state"] in ("running", "waiting"):
+        raise HTTPException(409, "a run is already in progress")
+    _stop.clear()
+    _run.update(state="running", log=[], current=None)
+    threading.Thread(target=_orchestrate, args=(body or {},), daemon=True).start()
+    return _run
+
+
+@app.post("/api/run/stop")
+def stop_run():
+    _stop.set()
+    return _run
+
+
+@app.get("/api/run")
+def run_status():
+    return _run
+
+
+def _export(body: dict) -> dict:
+    music = body.get("music_path")
+    return Assembler().assemble_reel(
+        crossfade=bool(body.get("crossfade")),
+        voiceover=bool(body.get("voiceover")),
+        long_version=bool(body.get("long")),
+        music_path=music or None,
+        brief_path=str(BRIEF_PATH) if BRIEF_PATH.is_file() else None,
+    )
+
+
+@app.get("/api/export/latest")
+def latest_export():
+    reel = PROJECT_ROOT / "exports" / "reel.mp4"
+    if not reel.is_file():
+        raise HTTPException(404, "no reel yet")
+    return "/files/exports/reel.mp4"
+
+
+@app.post("/api/music")
+def upload_music(file: UploadFile = File(...)):
+    dest = PROJECT_ROOT / "assets" / Path(file.filename).name
+    with dest.open("wb") as handle:
+        shutil.copyfileobj(file.file, handle)
+    return {"music_path": str(dest)}
+
+
+@app.post("/api/characters/{name}/fill-views")
+def fill_views(name: str):
+    try:
+        return Vault().fill_missing_views(name)
+    except Exception as error:
+        raise HTTPException(400, str(error))
+
+
+@app.post("/api/project/archive")
+def archive_project():
+    """Move the current brief, plan, shots and exports into projects/<timestamp>/ and start fresh."""
+    if _run["state"] in ("running", "waiting"):
+        raise HTTPException(409, "stop the run first")
+    dest = PROJECT_ROOT / "projects" / time.strftime("%Y%m%d-%H%M%S")
+    dest.mkdir(parents=True, exist_ok=True)
+    for folder in ("shots", "exports", "briefs"):
+        src = PROJECT_ROOT / folder
+        if src.is_dir() and any(p.name != ".gitkeep" for p in src.iterdir()):
+            shutil.move(str(src), str(dest / folder))
+            src.mkdir()
+            (src / ".gitkeep").touch()
+    _jobs.clear()
+    _run.update(state="idle", log=[], current=None)
+    return {"archived_to": str(dest)}
 
 # ---------- static ----------
 for folder in ("shots", "exports", "characters", "assets"):

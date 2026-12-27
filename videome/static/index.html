@@ -74,8 +74,26 @@
       <div style="min-width:260px"><h2>3 · Shot board</h2><p class="sub" style="margin:0">Edit prompt or model, generate, then approve or reject. Approved shots chain into the next one.</p></div>
       <div style="flex:0 0 auto;min-width:0;display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn ghost" id="genAll">Generate all pending</button>
-        <button class="btn" id="exportBtn">Export reel</button>
+        <button class="btn ghost" id="archiveBtn">New project</button>
       </div>
+    </div>
+    <div class="card" style="margin:16px 0 0;background:#fafbff">
+      <h2>Run everything</h2>
+      <p class="sub">Generates every shot in order, then exports the reel. Stops at your cost limit.</p>
+      <div class="row">
+        <label style="margin:0"><input type="checkbox" id="oAuto" style="width:auto"> Auto-approve (hands-off)</label>
+        <label style="margin:0"><input type="checkbox" id="oFade" style="width:auto"> Crossfade</label>
+        <label style="margin:0"><input type="checkbox" id="oVoice" style="width:auto"> Voiceover</label>
+        <label style="margin:0"><input type="checkbox" id="oLong" style="width:auto"> Longer cut</label>
+        <label style="margin:0">Music <input type="file" id="oMusic" accept="audio/*"></label>
+      </div>
+      <p style="margin:12px 0 0;display:flex;gap:8px;align-items:center">
+        <button class="btn" id="runBtn">Run everything</button>
+        <button class="btn ghost" id="stopBtn">Stop</button>
+        <button class="btn ghost" id="exportBtn">Export approved only</button>
+        <span class="pill" id="runState">idle</span>
+      </p>
+      <pre id="runLog" class="muted" style="font-size:12px;white-space:pre-wrap;margin:10px 0 0;max-height:160px;overflow:auto"></pre>
     </div>
     <div class="grid" id="board" style="margin-top:16px"></div>
     <div class="err" id="exportErr"></div>
@@ -222,7 +240,7 @@ $("#genAll").onclick = async () => {
 $("#exportBtn").onclick = async () => {
   $("#exportErr").textContent = ""; $("#exportBtn").disabled = true;
   try {
-    const r = await jpost("/api/export", {});
+    const r = await jpost("/api/export", await exportOpts());
     const name = r.reel_path.split("/exports/").pop();
     $("#reel").innerHTML = `<h2>Your reel</h2><video class="reel" src="/files/exports/${name}?t=${Date.now()}" controls></video>`;
   } catch (e) { $("#exportErr").textContent = e.message; }
@@ -230,13 +248,17 @@ $("#exportBtn").onclick = async () => {
 };
 
 // models
+function priceLabel(m) {
+  const p = m.pricing || {}; const v = p.prompt ?? p.request; const n = Number(v);
+  return v != null && !isNaN(n) && n > 0 ? ` · $${n < 0.001 ? (n * 1e6).toFixed(2) + "/M tok" : n.toFixed(3)}` : "";
+}
 const KINDS = [["llm","Brief & planning (LLM)"],["image","Character views (image)"],["video","Video"],["tts","Voiceover (TTS)"]];
 async function loadModels() {
   const wrap = $("#modelPickers"); if (wrap.dataset.ready) return; wrap.dataset.ready = 1;
   for (const [kind, title] of KINDS) {
     wrap.insertAdjacentHTML("beforeend", `<div><label>${title}</label><input list="dl-${kind}" id="m-${kind}" value="${esc(settings.models[kind] || "")}" placeholder="Loading…"><datalist id="dl-${kind}"></datalist><div class="hint" id="h-${kind}"></div></div>`);
     api(`/api/models/${kind}`).then(list => {
-      $(`#dl-${kind}`).innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+      $(`#dl-${kind}`).innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}${priceLabel(m)}</option>`).join("");
       const input = $(`#m-${kind}`), hint = $(`#h-${kind}`);
       const show = () => { const m = list.find(x => x.id === input.value); hint.textContent = m ? `${m.description}` : ""; };
       input.placeholder = `${list.length} models`; input.onfocus = () => { input.dataset.prev = input.value; input.value = ""; };
@@ -254,13 +276,44 @@ $("#saveCost").onclick = async () => {
 // vault
 async function loadChars() {
   const list = await api("/api/characters");
-  $("#chars").innerHTML = list.length ? list.map(c => `<div class="char"><img src="${c.images?.[0] ? "/files/" + String(c.images[0]).replace(/^.*?(characters\/)/, "$1") : ""}" onerror="this.style.visibility='hidden'"><div><b>${esc(c.name)}</b> <span class="tag">${esc(c.kind)}</span><div class="muted">${esc(c.style_notes || "")}</div></div></div>`).join("") : "Nothing yet.";
+  $("#chars").innerHTML = list.length ? list.map(c => `<div class="char"><img src="${c.images?.[0] ? "/files/" + String(c.images[0]).replace(/^.*?(characters\/)/, "$1") : ""}" onerror="this.style.visibility='hidden'"><div><b>${esc(c.name)}</b> <span class="tag">${esc(c.kind)}</span><div class="muted">${esc(c.style_notes || "")}</div></div>${c.kind === "character" ? `<button class="btn sm ghost" style="margin-left:auto" onclick="fillViews('${esc(c.name)}',this)">Generate missing views</button>` : ""}</div>`).join("") : "Nothing yet.";
+}
+async function fillViews(name, b) {
+  b.disabled = true; b.textContent = "Generating…";
+  try { await jpost(`/api/characters/${encodeURIComponent(name)}/fill-views`); loadChars(); } catch (e) { alert(e.message); b.disabled = false; b.textContent = "Generate missing views"; }
 }
 $("#cAdd").onclick = async () => {
   const fd = new FormData(); fd.append("name", $("#cName").value); fd.append("kind", $("#cKind").value); fd.append("style_notes", $("#cNotes").value);
   [...$("#cImages").files].forEach(f => fd.append("images", f)); $("#cErr").textContent = "";
   try { await api("/api/characters", { method: "POST", body: fd }); $("#cName").value = ""; loadChars(); } catch (e) { $("#cErr").textContent = e.message; }
 };
+
+// orchestrator
+async function exportOpts() {
+  const o = { auto_approve: $("#oAuto").checked, crossfade: $("#oFade").checked, voiceover: $("#oVoice").checked, long: $("#oLong").checked };
+  const f = $("#oMusic").files[0];
+  if (f) { const fd = new FormData(); fd.append("file", f); o.music_path = (await api("/api/music", { method: "POST", body: fd })).music_path; }
+  return o;
+}
+$("#runBtn").onclick = async () => { try { await jpost("/api/run", await exportOpts()); } catch (e) { alert(e.message); } pollRun(); };
+$("#stopBtn").onclick = () => jpost("/api/run/stop").then(pollRun);
+$("#archiveBtn").onclick = async () => {
+  if (!confirm("Archive the current project (shots, brief, exports) and start fresh? Files are moved to projects/, not deleted.")) return;
+  try { await jpost("/api/project/archive"); location.reload(); } catch (e) { alert(e.message); }
+};
+async function pollRun() {
+  const r = await api("/api/run").catch(() => null); if (!r) return;
+  $("#runState").textContent = r.state + (r.current ? " · " + r.current : "");
+  $("#runLog").textContent = r.log.join("\n");
+  $("#runBtn").disabled = r.state === "running" || r.state === "waiting";
+  if (r.state === "done" && !window._reelShown) { window._reelShown = 1; showReel(); }
+  if (r.state !== "done") window._reelShown = 0;
+}
+async function showReel() {
+  const sum = await api("/api/export/latest").catch(() => null); if (!sum) return;
+  $("#reel").innerHTML = `<h2>Your reel</h2><video class="reel" src="${sum}?t=${Date.now()}" controls></video>`;
+}
+setInterval(pollRun, 2500);
 init();
 </script>
 </body>

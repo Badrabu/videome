@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -26,6 +27,9 @@ def load_settings(path: Path | None = None) -> dict:
     if not isinstance(data, dict):
         raise SettingsError(f"Settings file must contain a mapping: {settings_path}")
 
+    if path is None:
+        data = _apply_overrides(data)
+
     openrouter = data.get("openrouter") or {}
     if not openrouter.get("api_key_env"):
         raise SettingsError("settings.yaml must set openrouter.api_key_env")
@@ -40,6 +44,24 @@ def load_settings(path: Path | None = None) -> dict:
     if not models.get("video"):
         raise SettingsError("settings.yaml must set models.video")
 
+    return data
+
+
+OVERRIDES_PATH = PROJECT_ROOT / "config" / "user_overrides.json"
+
+
+def _apply_overrides(data: dict) -> dict:
+    """Merge model picks made in the UI (config/user_overrides.json) over settings.yaml."""
+    if not OVERRIDES_PATH.is_file():
+        return data
+    try:
+        overrides = json.loads(OVERRIDES_PATH.read_text(encoding="utf-8"))
+    except ValueError:
+        return data
+    for section in ("models", "cost", "video"):
+        values = overrides.get(section)
+        if isinstance(values, dict):
+            data.setdefault(section, {}).update(values)
     return data
 
 

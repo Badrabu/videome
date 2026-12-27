@@ -1,0 +1,25 @@
+{
+  "reel_path": "/home/antigravity/Badrabu/videome/exports/reel.mp4",
+  "long_path": null,
+  "aspect_ratio": "9:16",
+  "crossfade": false,
+  "chain_frames": true,
+  "chained": [],
+  "voiceover": false,
+  "voiceover_text": null,
+  "music_path": null,
+  "total_cost_usd": 0.24,
+  "models_used": [
+    "alibaba/wan-3.0"
+  ],
+  "shot_list": [
+    {
+      "shot_id": "shot-01",
+      "prompt": "Introduce Mina the orange fox in her sunny kitchen, getting ready to bake. Camera: gentle push-in or locked-off frame. soft picture-book illustration, warm light, simple shapes, friendly faces. Story: Mina the orange fox loves baking delicious bread in her sunny kitchen and sharing it with her friends. children's picture book style, wholesome, no text overlays.",
+      "model": "alibaba/wan-3.0",
+      "cost_usd": 0.24,
+      "duration": 4,
+      "clip_path": "/home/antigravity/Badrabu/videome/shots/shot-01/clip.mp4"
+    }
+  ]
+}

@@ -342,3 +342,13 @@ python -m unittest tests.test_vault tests.test_shots tests.test_review tests.tes
 - Cheaper models first; stronger models only when needed
 - Clear interfaces so a later phase does not rewrite an earlier one
 - No Hikaya code in this repository
+
+## Web UI
+
+```bash
+pip install -r requirements.txt
+export OPENROUTER_API_KEY="your-key-here"
+python -m videome.server        # open http://localhost:8000
+```
+
+Create (paste content, plan, shot board with generate/approve/reject, export), Models (pick any OpenRouter model per role; saved to `config/user_overrides.json`), and Characters (vault). The CLI `python -m videome run` still works.

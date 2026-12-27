@@ -1,0 +1,41 @@
+{
+  "input_type": "article",
+  "main_message": "Mina the orange fox loves baking delicious bread in her sunny kitchen and sharing it with her friends.",
+  "key_points": [
+    "Mina is an orange fox with a passion for baking.",
+    "She prepares and mixes dough in her sunny kitchen.",
+    "She bakes a golden loaf of bread in the oven.",
+    "She happily shares her freshly baked treats with her friends."
+  ],
+  "beats": [
+    {
+      "index": 1,
+      "summary": "Introduce Mina the orange fox in her sunny kitchen, getting ready to bake.",
+      "image_paths": []
+    },
+    {
+      "index": 2,
+      "summary": "Mina mixing dough with enthusiasm.",
+      "image_paths": []
+    },
+    {
+      "index": 3,
+      "summary": "Mina pulling a warm, golden loaf of bread out of the oven.",
+      "image_paths": []
+    },
+    {
+      "index": 4,
+      "summary": "Mina sharing the freshly baked bread with her smiling friends.",
+      "image_paths": []
+    }
+  ],
+  "character_anchor_images": [],
+  "animate_images": [],
+  "style": "kids_book",
+  "target_shot_count": 4,
+  "target_duration_seconds": 15,
+  "source_text": "Mina the orange fox loves baking. She mixes dough in her sunny kitchen, then pulls a golden loaf from the oven and shares it with friends.",
+  "image_paths": [],
+  "model": "google/gemini-3.5-flash-lite",
+  "cost_usd": 0.0008941
+}

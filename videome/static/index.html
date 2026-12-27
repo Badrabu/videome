@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Videome</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#14161a; --muted:#6b7280; --line:#e5e7eb; --accent:#5b5bf0; --ok:#16a34a; --bad:#dc2626; --warn:#d97706; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 Inter,system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:24px; padding:14px 28px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  .logo { font-weight:700; font-size:18px; letter-spacing:-.02em; } .logo b { color:var(--accent); }
+  nav { display:flex; gap:4px; } nav button { background:none; border:0; padding:8px 14px; border-radius:8px; color:var(--muted); font:inherit; cursor:pointer; }
+  nav button.on { background:#eef0ff; color:var(--accent); font-weight:600; }
+  .spacer { flex:1; } .pill { padding:4px 12px; border-radius:99px; background:#f1f3f5; font-size:13px; color:var(--muted); }
+  main { max-width:1100px; margin:28px auto; padding:0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:18px; }
+  h2 { margin:0 0 4px; font-size:17px; } .sub { color:var(--muted); margin:0 0 14px; font-size:14px; }
+  textarea, input, select { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; background:#fff; }
+  textarea { min-height:120px; resize:vertical; } label { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
+  .row { display:flex; gap:12px; align-items:end; flex-wrap:wrap; } .row > * { flex:1; min-width:160px; }
+  button.btn { background:var(--accent); color:#fff; border:0; padding:10px 18px; border-radius:10px; font:inherit; font-weight:600; cursor:pointer; }
+  button.btn:disabled { opacity:.5; cursor:wait; } button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  button.btn.ok { background:var(--ok); } button.btn.bad { background:var(--bad); } button.sm { padding:6px 12px; font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:16px; }
+  .shot { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff; display:flex; flex-direction:column; }
+  .shot .media { aspect-ratio:9/16; background:#eceef2; display:flex; align-items:center; justify-content:center; color:var(--muted); max-height:360px; }
+  .shot video { width:100%; height:100%; object-fit:cover; } .shot .body { padding:12px; display:flex; flex-direction:column; gap:8px; flex:1; }
+  .shot textarea { min-height:70px; font-size:13px; } .tag { font-size:12px; padding:2px 9px; border-radius:99px; background:#f1f3f5; align-self:flex-start; }
+  .tag.approved { background:#dcfce7; color:var(--ok); } .tag.rejected,.tag.error { background:#fee2e2; color:var(--bad); }
+  .tag.generating { background:#fef3c7; color:var(--warn); } .tag.pending { background:#e0e7ff; color:var(--accent); }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; }
+  .models { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
+  .hint { font-size:12px; color:var(--muted); margin-top:6px; min-height:18px; }
+  .err { color:var(--bad); font-size:13px; } video.reel { width:260px; border-radius:12px; }
+  .muted { color:var(--muted); } .hidden { display:none; } .char { display:flex; gap:12px; padding:10px 0; border-top:1px solid var(--line); align-items:center; }
+  .char img { width:48px; height:48px; border-radius:10px; object-fit:cover; background:#eee; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">video<b>me</b></div>
+  <nav>
+    <button data-tab="create" class="on">Create</button>
+    <button data-tab="models">Models</button>
+    <button data-tab="vault">Characters</button>
+  </nav>
+  <div class="spacer"></div>
+  <span class="pill" id="keyPill"></span>
+  <span class="pill" id="costPill">$0.00</span>
+</header>
+<main>
+
+<section id="tab-create">
+  <div class="card">
+    <h2>1 · Your content</h2>
+    <p class="sub">Paste an article, post or kids-book brief. Add images to animate or use as anchors.</p>
+    <textarea id="text" placeholder="Mina the orange fox loves baking…"></textarea>
+    <div class="row">
+      <div><label>Style</label><select id="style"><option value="">Auto</option></select></div>
+      <div><label>Images (optional)</label><input type="file" id="images" multiple accept="image/*"></div>
+      <div style="flex:0"><button class="btn" id="planBtn">Plan shots</button></div>
+    </div>
+    <div class="err" id="planErr"></div>
+  </div>
+
+  <div class="card hidden" id="briefCard">
+    <h2>2 · Brief</h2>
+    <p id="briefMsg" class="sub"></p>
+  </div>
+
+  <div class="card hidden" id="boardCard">
+    <div class="row" style="align-items:center">
+      <div style="min-width:260px"><h2>3 · Shot board</h2><p class="sub" style="margin:0">Edit prompt or model, generate, then approve or reject. Approved shots chain into the next one.</p></div>
+      <div style="flex:0 0 auto;min-width:0;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn ghost" id="genAll">Generate all pending</button>
+        <button class="btn" id="exportBtn">Export reel</button>
+      </div>
+    </div>
+    <div class="grid" id="board" style="margin-top:16px"></div>
+    <div class="err" id="exportErr"></div>
+    <div id="reel" style="margin-top:16px"></div>
+  </div>
+</section>
+
+<section id="tab-models" class="hidden">
+  <div class="card">
+    <h2>Pick your models</h2>
+    <p class="sub">Live list from OpenRouter. Changes apply to the next plan and generation. Per-shot models can still be changed on the shot board.</p>
+    <div class="models" id="modelPickers"></div>
+  </div>
+  <div class="card"><h2>Cost limit</h2>
+    <p class="sub">Hard stop per project, in USD.</p>
+    <div class="row"><input type="number" id="maxCost" step="1" min="0"><button class="btn" id="saveCost" style="flex:0">Save</button></div>
+  </div>
+</section>
+
+<section id="tab-vault" class="hidden">
+  <div class="card">
+    <h2>Add a character or anchor</h2>
+    <p class="sub">Reference images keep characters consistent across shots.</p>
+    <div class="row">
+      <div><label>Name</label><input id="cName"></div>
+      <div><label>Type</label><select id="cKind"><option value="character">Character</option><option value="anchor">Anchor / setting</option></select></div>
+      <div><label>Images</label><input type="file" id="cImages" multiple accept="image/*"></div>
+    </div>
+    <label>Style notes</label><input id="cNotes" placeholder="orange fox, green scarf">
+    <p><button class="btn" id="cAdd">Add</button> <span class="err" id="cErr"></span></p>
+  </div>
+  <div class="card"><h2>Vault</h2><div id="chars" class="muted">Nothing yet.</div></div>
+</section>
+
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const api = async (url, opts = {}) => {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+};
+const jpost = (url, body) => api(url, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body || {}) });
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// tabs
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  ["create","models","vault"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+  if (b.dataset.tab === "models") loadModels();
+  if (b.dataset.tab === "vault") loadChars();
+});
+
+let settings = {}, videoModels = [];
+async function init() {
+  settings = await api("/api/settings");
+  $("#keyPill").textContent = settings.api_key_set ? "API key set" : "No API key";
+  $("#keyPill").style.color = settings.api_key_set ? "var(--ok)" : "var(--bad)";
+  settings.style_presets.forEach(p => $("#style").insertAdjacentHTML("beforeend", `<option>${p}</option>`));
+  $("#maxCost").value = settings.cost.max_per_project_usd ?? "";
+  api("/api/models/video").then(m => videoModels = m).catch(() => {});
+  refreshCost();
+  const plan = await api("/api/plan");
+  if (plan.shots.length) showPlan(plan);
+  setInterval(tick, 3000);
+}
+async function refreshCost() {
+  const c = await api("/api/cost");
+  $("#costPill").textContent = `$${c.total_usd.toFixed(2)}` + (c.limit_usd ? ` / $${c.limit_usd}` : "");
+}
+
+// create
+$("#planBtn").onclick = async () => {
+  const text = $("#text").value.trim(); if (!text) return;
+  const fd = new FormData(); fd.append("text", text); fd.append("style", $("#style").value);
+  [...$("#images").files].forEach(f => fd.append("images", f));
+  $("#planBtn").disabled = true; $("#planBtn").textContent = "Planning…"; $("#planErr").textContent = "";
+  try { showPlan(await api("/api/plan", { method: "POST", body: fd })); }
+  catch (e) { $("#planErr").textContent = e.message; }
+  $("#planBtn").disabled = false; $("#planBtn").textContent = "Plan shots";
+};
+function showPlan(plan) {
+  if (plan.brief) {
+    $("#briefCard").classList.remove("hidden");
+    $("#briefMsg").innerHTML = `<b>${esc(plan.brief.main_message || "")}</b> · ${plan.shots.filter(s=>s.kind==="video").length} shots · style: ${esc(plan.brief.style || plan.brief.suggested_style || "auto")}`;
+  }
+  $("#boardCard").classList.remove("hidden"); tick(true);
+}
+
+let editing = false;
+async function tick(force) {
+  if (editing && force !== true) return;
+  let shots; try { shots = await api("/api/shots"); } catch { return; }
+  const html = shots.map(s => `
+    <div class="shot" data-id="${s.shot_id}">
+      <div class="media">${s.clip_url ? `<video src="${s.clip_url}?t=${s.cost_usd}" controls loop muted playsinline></video>` : (s.status === "generating" ? "Generating…" : "Not generated")}</div>
+      <div class="body">
+        <div style="display:flex;justify-content:space-between"><b>${s.shot_id}</b><span class="tag ${s.status}">${s.status}</span></div>
+        <textarea data-f="prompt">${esc(s.prompt)}</textarea>
+        <select data-f="model">${modelOptions(s.model)}</select>
+        ${s.cost_usd != null ? `<div class="hint">Cost $${Number(s.cost_usd).toFixed(3)}</div>` : ""}
+        ${s.error ? `<div class="err">${esc(s.error)}</div>` : ""}
+        <div class="actions">
+          <button class="btn sm" data-a="gen" ${s.status==="generating"?"disabled":""}>${s.clip_url ? "Regenerate" : "Generate"}</button>
+          ${s.status === "pending" || s.status === "rejected" ? `<button class="btn sm ok" data-a="approve">Approve</button>` : ""}
+          ${s.status === "pending" || s.status === "approved" ? `<button class="btn sm ghost" data-a="reject">Reject</button>` : ""}
+        </div>
+      </div>
+    </div>`).join("");
+  if ($("#board").dataset.sig !== html) { $("#board").innerHTML = html; $("#board").dataset.sig = html; }
+  window._shots = shots; refreshCost();
+}
+function modelOptions(cur) {
+  const ids = videoModels.map(m => m.id); if (!ids.includes(cur)) ids.unshift(cur);
+  return ids.map(id => `<option ${id===cur?"selected":""}>${esc(id)}</option>`).join("");
+}
+$("#board").addEventListener("focusin", () => editing = true);
+$("#board").addEventListener("focusout", () => setTimeout(() => editing = document.activeElement?.closest("#board") && ["TEXTAREA","SELECT"].includes(document.activeElement.tagName), 100));
+$("#board").addEventListener("change", async e => {
+  const card = e.target.closest(".shot"); if (!card) return;
+  await api(`/api/plan/shots/${card.dataset.id}`, { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ [e.target.dataset.f]: e.target.value }) });
+});
+async function generate(id, regen) {
+  const card = document.querySelector(`.shot[data-id="${id}"]`);
+  const prompt = card?.querySelector("textarea")?.value;
+  await jpost(`/api/shots/${id}/generate`, { prompt, regenerate: regen });
+}
+$("#board").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const id = b.closest(".shot").dataset.id, shot = window._shots.find(s => s.shot_id === id);
+  editing = false;
+  try {
+    if (b.dataset.a === "gen") await generate(id, !!shot.clip_url);
+    if (b.dataset.a === "approve") await jpost(`/api/shots/${id}/approve`);
+    if (b.dataset.a === "reject") await jpost(`/api/shots/${id}/reject`);
+  } catch (err) { alert(err.message); }
+  tick(true);
+});
+$("#genAll").onclick = async () => {
+  for (const s of window._shots.filter(s => s.status === "planned")) { try { await generate(s.shot_id, false); } catch (e) { alert(e.message); break; } }
+  tick(true);
+};
+$("#exportBtn").onclick = async () => {
+  $("#exportErr").textContent = ""; $("#exportBtn").disabled = true;
+  try {
+    const r = await jpost("/api/export", {});
+    const name = r.reel_path.split("/exports/").pop();
+    $("#reel").innerHTML = `<h2>Your reel</h2><video class="reel" src="/files/exports/${name}?t=${Date.now()}" controls></video>`;
+  } catch (e) { $("#exportErr").textContent = e.message; }
+  $("#exportBtn").disabled = false; refreshCost();
+};
+
+// models
+const KINDS = [["llm","Brief & planning (LLM)"],["image","Character views (image)"],["video","Video"],["tts","Voiceover (TTS)"]];
+async function loadModels() {
+  const wrap = $("#modelPickers"); if (wrap.dataset.ready) return; wrap.dataset.ready = 1;
+  for (const [kind, title] of KINDS) {
+    wrap.insertAdjacentHTML("beforeend", `<div><label>${title}</label><input list="dl-${kind}" id="m-${kind}" value="${esc(settings.models[kind] || "")}" placeholder="Loading…"><datalist id="dl-${kind}"></datalist><div class="hint" id="h-${kind}"></div></div>`);
+    api(`/api/models/${kind}`).then(list => {
+      $(`#dl-${kind}`).innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+      const input = $(`#m-${kind}`), hint = $(`#h-${kind}`);
+      const show = () => { const m = list.find(x => x.id === input.value); hint.textContent = m ? `${m.description}` : ""; };
+      input.placeholder = `${list.length} models`; input.onfocus = () => { input.dataset.prev = input.value; input.value = ""; };
+      input.onblur = () => { if (!input.value) input.value = input.dataset.prev; };
+      input.onchange = async () => { if (!list.find(x => x.id === input.value)) { hint.textContent = "Pick a model from the list"; return; }
+        settings = await api("/api/settings", { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ models: { [kind]: input.value } }) }); show(); hint.textContent = "Saved · " + hint.textContent; };
+      show();
+    }).catch(e => { $(`#h-${kind}`).textContent = e.message; });
+  }
+}
+$("#saveCost").onclick = async () => {
+  await api("/api/settings", { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ cost: { max_per_project_usd: Number($("#maxCost").value) } }) }); refreshCost();
+};
+
+// vault
+async function loadChars() {
+  const list = await api("/api/characters");
+  $("#chars").innerHTML = list.length ? list.map(c => `<div class="char"><img src="${c.images?.[0] ? "/files/" + String(c.images[0]).replace(/^.*?(characters\/)/, "$1") : ""}" onerror="this.style.visibility='hidden'"><div><b>${esc(c.name)}</b> <span class="tag">${esc(c.kind)}</span><div class="muted">${esc(c.style_notes || "")}</div></div></div>`).join("") : "Nothing yet.";
+}
+$("#cAdd").onclick = async () => {
+  const fd = new FormData(); fd.append("name", $("#cName").value); fd.append("kind", $("#cKind").value); fd.append("style_notes", $("#cNotes").value);
+  [...$("#cImages").files].forEach(f => fd.append("images", f)); $("#cErr").textContent = "";
+  try { await api("/api/characters", { method: "POST", body: fd }); $("#cName").value = ""; loadChars(); } catch (e) { $("#cErr").textContent = e.message; }
+};
+init();
+</script>
+</body>
+</html>

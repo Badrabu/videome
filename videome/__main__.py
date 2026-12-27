@@ -10,6 +10,7 @@ from pathlib import Path
 from videome.analyzer import Analyzer, AnalyzerError
 from videome.assembler import Assembler, AssemblerError
 from videome.openrouter_client import MissingAPIKeyError, OpenRouterError
+from videome.pipeline import PipelineError
 from videome.planner import PlannerError, ShotPlanner
 from videome.review import ReviewError, ReviewGate
 from videome.shots import ShotError, ShotRunner
@@ -90,6 +91,19 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--music", help="Local background music file")
     export.add_argument("--long", action="store_true", help="Also export a longer cut")
     export.add_argument("--brief", help="Content Brief used for voiceover text")
+
+    run = sub.add_parser("run", help="Run the whole pipeline: analyze, plan, generate, review, export")
+    run.add_argument("--text")
+    run.add_argument("--text-file")
+    run.add_argument("--image", action="append", dest="images")
+    run.add_argument("--style", choices=("kids_book", "explainer", "marketing"))
+    run.add_argument("--dry-run", action="store_true", help="Analyze and plan only; no video spend")
+    run.add_argument("--auto-approve", action="store_true", help="Skip the review prompt")
+    run.add_argument("--max-shots", type=int)
+    run.add_argument("--max-cost", type=float, help="Project cost cap in USD")
+    run.add_argument("--crossfade", action="store_true")
+    run.add_argument("--voiceover", action="store_true")
+    run.add_argument("--music")
 
     args = parser.parse_args(argv)
     vault = Vault()
@@ -197,6 +211,29 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(shots, indent=2))
             return 0
 
+        if args.command == "run":
+            from videome.pipeline import run_pipeline
+
+            text = args.text or ""
+            if args.text_file:
+                text = Path(args.text_file).read_text(encoding="utf-8")
+            result = run_pipeline(
+                text,
+                args.images or [],
+                style=args.style,
+                auto_approve=args.auto_approve,
+                dry_run=args.dry_run,
+                max_shots=args.max_shots,
+                max_cost_usd=args.max_cost,
+                export_options={
+                    "crossfade": args.crossfade,
+                    "voiceover": args.voiceover,
+                    "music_path": args.music,
+                },
+            )
+            print(json.dumps(result, indent=2))
+            return 0
+
         if args.command == "export":
             summary = Assembler().assemble_reel(
                 crossfade=args.crossfade,
@@ -220,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         PlannerError,
         AssemblerError,
         OpenRouterError,
+        PipelineError,
     ) as error:
         print(str(error), file=sys.stderr)
         return 1

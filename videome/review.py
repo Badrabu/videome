@@ -8,7 +8,7 @@ from pathlib import Path
 
 from videome.openrouter_client import MissingAPIKeyError
 from videome.settings import PROJECT_ROOT
-from videome.shots import ShotError, ShotRunner
+from videome.shots import ShotError, ShotRunner, existing_shot_file
 
 PENDING = "pending"
 APPROVED = "approved"
@@ -101,9 +101,12 @@ class ReviewGate:
 
     def approve_shot(self, shot_id: str) -> dict:
         metadata = self.load_metadata(shot_id)
-        clip_path = Path(metadata.get("clip_path") or (self._shot_dir(shot_id) / "clip.mp4"))
-        if not clip_path.is_file():
+        clip_path = existing_shot_file(
+            self.root, shot_id, metadata.get("clip_path"), "clip.mp4"
+        )
+        if clip_path is None:
             raise ReviewError(f"Cannot approve {shot_id}: clip is missing")
+        metadata["clip_path"] = str(clip_path.resolve())
 
         metadata["approval_status"] = APPROVED
         metadata["locked"] = True

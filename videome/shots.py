@@ -29,6 +29,23 @@ def generate_shot(shot_spec: dict) -> tuple[str, dict]:
     return ShotRunner().generate_shot(shot_spec)
 
 
+def existing_shot_file(
+    root: Path,
+    shot_id: str,
+    stored: str | Path | None,
+    filename: str,
+) -> Path | None:
+    """Return a usable shot file, even if metadata still has another machine's path."""
+    if stored:
+        path = Path(stored)
+        if path.is_file():
+            return path
+    local = Path(root) / "shots" / str(shot_id) / filename
+    if local.is_file():
+        return local
+    return None
+
+
 class ShotRunner:
     def __init__(
         self,

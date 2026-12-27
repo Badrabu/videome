@@ -19,7 +19,7 @@ from videome.assembler import Assembler
 from videome.planner import ShotPlanner
 from videome.review import ReviewGate
 from videome.settings import OVERRIDES_PATH, PROJECT_ROOT, load_settings
-from videome.shots import ShotRunner
+from videome.shots import ShotRunner, existing_shot_file
 from videome.vault import Vault
 
 STATIC = Path(__file__).parent / "static"
@@ -130,8 +130,24 @@ def put_settings(body: dict):
 
 
 # ---------- plan ----------
+def _clear_generated_shots() -> None:
+    """Drop clips and approvals from the previous plan so reused shot ids start fresh."""
+    shots_dir = PROJECT_ROOT / "shots"
+    if shots_dir.is_dir():
+        for path in shots_dir.iterdir():
+            if path.name == ".gitkeep":
+                continue
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+    _jobs.clear()
+
+
 @app.post("/api/plan")
 def make_plan(text: str = Form(...), style: str = Form(""), images: list[UploadFile] = File(default=[])):
+    if _run["state"] in ("running", "waiting"):
+        raise HTTPException(409, "stop the run first")
     saved = []
     for up in images:
         if not up.filename:
@@ -145,6 +161,7 @@ def make_plan(text: str = Form(...), style: str = Form(""), images: list[UploadF
         ShotPlanner().plan_shots(brief, style=style or None)
     except Exception as error:
         raise HTTPException(400, str(error))
+    _clear_generated_shots()
     return {"brief": _read_json(BRIEF_PATH), "shots": _plan_shots()}
 
 
@@ -197,9 +214,13 @@ def _previous_last_frame(shot_id: str) -> str | None:
     index = ids.index(shot_id)
     if index == 0:
         return None
-    meta = _shot_meta(ids[index - 1]) or {}
+    previous_id = ids[index - 1]
+    meta = _shot_meta(previous_id) or {}
     if meta.get("approval_status") == "approved":
-        return meta.get("last_frame_path")
+        found = existing_shot_file(
+            PROJECT_ROOT, previous_id, meta.get("last_frame_path"), "last_frame.png"
+        )
+        return str(found) if found else None
     return None
 
 

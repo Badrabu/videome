@@ -11,7 +11,7 @@ from videome.analyzer import AnalyzerError, load_content_brief
 from videome.openrouter_client import OpenRouterClient
 from videome.review import ReviewGate
 from videome.settings import PROJECT_ROOT, load_settings
-from videome.shots import extract_last_frame
+from videome.shots import existing_shot_file, extract_last_frame
 
 
 class AssemblerError(ValueError):
@@ -166,17 +166,21 @@ class Assembler:
 
 
 def _clip_path(root: Path, metadata: dict) -> Path:
+    shot_id = str(metadata.get("shot_id") or "")
+    found = existing_shot_file(root, shot_id, metadata.get("clip_path"), "clip.mp4")
+    if found is not None:
+        return found
     if metadata.get("clip_path"):
         return Path(metadata["clip_path"])
-    return root / "shots" / str(metadata.get("shot_id")) / "clip.mp4"
+    return root / "shots" / shot_id / "clip.mp4"
 
 
 def _ensure_last_frame(root: Path, metadata: dict, clip: Path) -> Path:
-    if metadata.get("last_frame_path"):
-        path = Path(metadata["last_frame_path"])
-        if path.is_file():
-            return path
-    path = root / "shots" / str(metadata.get("shot_id")) / "last_frame.png"
+    shot_id = str(metadata.get("shot_id") or "")
+    found = existing_shot_file(root, shot_id, metadata.get("last_frame_path"), "last_frame.png")
+    if found is not None:
+        return found
+    path = root / "shots" / shot_id / "last_frame.png"
     if not path.is_file():
         extract_last_frame(clip, path)
     return path

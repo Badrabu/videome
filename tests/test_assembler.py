@@ -270,6 +270,17 @@ class AssemblerTests(unittest.TestCase):
         self.assertIn("mistralai/voxtral-mini-tts-2603", summary["models_used"])
         self.assertEqual(summary["total_cost_usd"], 0.34)
 
+    def test_assembles_when_metadata_clip_path_is_stale(self) -> None:
+        for shot_id in ("shot-a", "shot-b"):
+            meta_path = self.temp / "shots" / shot_id / "metadata.json"
+            metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+            metadata["clip_path"] = f"/old-machine/videome/shots/{shot_id}/clip.mp4"
+            metadata["last_frame_path"] = f"/old-machine/videome/shots/{shot_id}/last_frame.png"
+            meta_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+        summary = self.assembler.assemble_reel(chain_frames=True)
+        self.assertTrue(Path(summary["reel_path"]).is_file())
+        self.assertEqual([item["shot_id"] for item in summary["shot_list"]], ["shot-a", "shot-b"])
+
     def test_empty_sequence_is_rejected(self) -> None:
         empty = Path(tempfile.mkdtemp(prefix="videome-empty-"))
         try:

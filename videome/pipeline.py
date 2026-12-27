@@ -9,7 +9,7 @@ from videome.analyzer import Analyzer
 from videome.assembler import Assembler
 from videome.review import ReviewGate
 from videome.settings import load_settings
-from videome.shots import ShotRunner
+from videome.shots import ShotRunner, existing_shot_file
 from videome.planner import ShotPlanner
 from videome.vault import Vault
 
@@ -106,8 +106,10 @@ def run_pipeline(
             total_cost += _cost(reviewed)  # a regeneration happened during review
         if reviewed.get("approval_status") == "approved":
             approved.append(shot_id)
-            previous_last_frame = reviewed.get("last_frame_path") or metadata.get(
-                "last_frame_path"
+            previous_last_frame = _existing_last_frame(
+                getattr(runner, "root", None),
+                shot_id,
+                reviewed.get("last_frame_path") or metadata.get("last_frame_path"),
             )
         else:
             log(f"  {shot_id}: not approved; chain broken")
@@ -138,6 +140,14 @@ def _to_spec(shot: dict, previous_last_frame: str | None) -> dict:
     ):
         spec["first_frame"] = previous_last_frame
     return spec
+
+
+def _existing_last_frame(root: object, shot_id: str, stored: str | None) -> str | None:
+    if isinstance(root, (str, Path)):
+        found = existing_shot_file(Path(root), shot_id, stored, "last_frame.png")
+        if found:
+            return str(found)
+    return stored
 
 
 def _cost(metadata: dict) -> float:

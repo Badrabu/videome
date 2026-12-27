@@ -1,7 +1,13 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from videome import server
+from videome.planner import ShotPlanner
+from videome.settings import DEFAULT_SETTINGS_PATH, OVERRIDES_PATH, load_settings
+from videome.shots import existing_shot_file
 
 
 class OrchestratorTests(unittest.TestCase):
@@ -53,6 +59,54 @@ class OrchestratorTests(unittest.TestCase):
             ids = [m["id"] for m in server.list_models("video")]
         self.assertEqual(ids, ["a/wan"])
         server._model_cache.clear()
+
+    def test_project_settings_path_applies_ui_overrides(self):
+        original = OVERRIDES_PATH.read_text(encoding="utf-8") if OVERRIDES_PATH.is_file() else None
+        try:
+            OVERRIDES_PATH.write_text(
+                json.dumps({"models": {"video": "test/override-video"}}),
+                encoding="utf-8",
+            )
+            self.assertEqual(load_settings()["models"]["video"], "test/override-video")
+            self.assertEqual(
+                load_settings(DEFAULT_SETTINGS_PATH)["models"]["video"],
+                "test/override-video",
+            )
+            self.assertEqual(ShotPlanner().settings["models"]["video"], "test/override-video")
+        finally:
+            if original is None:
+                OVERRIDES_PATH.unlink(missing_ok=True)
+            else:
+                OVERRIDES_PATH.write_text(original, encoding="utf-8")
+
+    def test_new_plan_clears_previous_shot_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            shots = root / "shots"
+            marker = shots / "shot-temp-clear"
+            marker.mkdir(parents=True)
+            (marker / "clip.mp4").write_bytes(b"old")
+            (shots / ".gitkeep").touch()
+            server._jobs["shot-temp-clear"] = {"state": "done"}
+            with mock.patch.object(server, "PROJECT_ROOT", root):
+                server._clear_generated_shots()
+            self.assertFalse(marker.exists())
+            self.assertTrue((shots / ".gitkeep").is_file())
+            self.assertEqual(server._jobs, {})
+
+    def test_existing_shot_file_falls_back_to_local_clip(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            clip = root / "shots" / "shot-01" / "clip.mp4"
+            clip.parent.mkdir(parents=True)
+            clip.write_bytes(b"local-clip")
+            found = existing_shot_file(
+                root,
+                "shot-01",
+                "/old-machine/videome/shots/shot-01/clip.mp4",
+                "clip.mp4",
+            )
+            self.assertEqual(found, clip)
 
 
 if __name__ == "__main__":

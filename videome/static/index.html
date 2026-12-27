@@ -276,7 +276,13 @@ $("#saveCost").onclick = async () => {
 // vault
 async function loadChars() {
   const list = await api("/api/characters");
-  $("#chars").innerHTML = list.length ? list.map(c => `<div class="char"><img src="${c.images?.[0] ? "/files/" + String(c.images[0]).replace(/^.*?(characters\/)/, "$1") : ""}" onerror="this.style.visibility='hidden'"><div><b>${esc(c.name)}</b> <span class="tag">${esc(c.kind)}</span><div class="muted">${esc(c.style_notes || "")}</div></div>${c.kind === "character" ? `<button class="btn sm ghost" style="margin-left:auto" onclick="fillViews('${esc(c.name)}',this)">Generate missing views</button>` : ""}</div>`).join("") : "Nothing yet.";
+  $("#chars").innerHTML = list.length ? list.map(c => `<div class="char"><img src="${esc(charThumb(c))}" onerror="this.style.visibility='hidden'"><div><b>${esc(c.name)}</b> <span class="tag">${esc(c.kind)}</span><div class="muted">${esc(c.style_notes || "")}</div></div>${c.kind === "character" ? `<button class="btn sm ghost" style="margin-left:auto" onclick="fillViews('${esc(c.name)}',this)">Generate missing views</button>` : ""}</div>`).join("") : "Nothing yet.";
+}
+function charThumb(c) {
+  const first = (c.images || [])[0];
+  const name = typeof first === "string" ? first : first?.path;
+  if (!c.slug || !name) return "";
+  return `/files/characters/${encodeURIComponent(c.slug)}/${encodeURIComponent(name)}`;
 }
 async function fillViews(name, b) {
   b.disabled = true; b.textContent = "Generating…";

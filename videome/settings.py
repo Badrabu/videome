@@ -27,7 +27,9 @@ def load_settings(path: Path | None = None) -> dict:
     if not isinstance(data, dict):
         raise SettingsError(f"Settings file must contain a mapping: {settings_path}")
 
-    if path is None:
+    # UI model and cost picks live in user_overrides.json. Apply them for the
+    # project settings file even when a caller passes that path explicitly.
+    if path is None or settings_path.resolve() == DEFAULT_SETTINGS_PATH.resolve():
         data = _apply_overrides(data)
 
     openrouter = data.get("openrouter") or {}

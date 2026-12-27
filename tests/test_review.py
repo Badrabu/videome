@@ -170,6 +170,16 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaises(ReviewError):
             self._gate().approve_shot("missing")
 
+    def test_approve_uses_local_clip_when_metadata_path_is_stale(self) -> None:
+        self._write_fixture_shot("shot-stale", prompt="fox walks", cost=0.11)
+        meta_path = self.temp / "shots" / "shot-stale" / "metadata.json"
+        metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+        metadata["clip_path"] = "/old-machine/videome/shots/shot-stale/clip.mp4"
+        meta_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+        approved = self._gate().approve_shot("shot-stale")
+        self.assertEqual(approved["approval_status"], "approved")
+        self.assertTrue(Path(approved["clip_path"]).is_file())
+
     def _gate(self, reader=input) -> ReviewGate:
         return ReviewGate(root=self.temp, reader=reader, writer=self.output.append)
 

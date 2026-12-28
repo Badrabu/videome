@@ -270,6 +270,41 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(video[0]["character_references"], ["Mina"])
         self.assertEqual(video[1]["character_references"], ["Kitchen"])
 
+    def test_long_beats_auto_split_into_short_subshots(self) -> None:
+        self.vault.register("Mina", [self.mina], views=["front"])
+        brief = self._brief(
+            main_message="Long explainer",
+            character_anchor_images=[],
+            animate_images=[],
+            beats=[
+                {"summary": "Intro hook", "duration_seconds": 25, "characters": ["Mina"], "image_paths": []},
+                {"summary": "Deep dive", "duration_seconds": 50, "characters": [], "image_paths": []},
+                {"summary": "Quick punchline", "duration_seconds": 8, "characters": [], "image_paths": []},
+            ],
+            target_shot_count=3,
+            target_duration_seconds=83,
+        )
+        shots = self.planner.plan_shots(brief, selected_characters=["mina"])
+        video = [s for s in shots if s["kind"] == "video"]
+        # 25s -> 4 shots (sum 25), 50s -> 7 shots (sum 50), 8s -> 1 shot (unsplit)
+        self.assertEqual(len(video), 12)
+        self.assertEqual(sum(s["duration"] for s in video), 83)
+        self.assertTrue(all(s["duration"] <= 8 for s in video))
+        self.assertEqual(video[0]["sub_shot_index"], 1)
+        self.assertEqual(video[0]["sub_shot_count"], 4)
+        self.assertEqual(video[0]["character_references"], ["Mina"])
+        self.assertEqual(video[3]["character_references"], ["Mina"])
+        self.assertNotEqual(video[0]["camera"], video[1]["camera"])
+        self.assertNotIn("sub_shot_index", video[-1])
+        self.assertFalse(video[-1]["chain_to_next"])
+        self.assertEqual(video[5]["character_references"], ["Mina"])
+        self.assertFalse(video[5]["chain_from_previous"])
+
+        # Without selected cast, split sub-shots chain seamlessly via last frame.
+        no_cast = [s for s in self.planner.plan_shots(brief, selected_characters=[]) if s["kind"] == "video"]
+        self.assertTrue(no_cast[5]["chain_from_previous"])
+        self.assertTrue(no_cast[0]["chain_to_next"])
+
 
 if __name__ == "__main__":
     unittest.main()

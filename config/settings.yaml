@@ -57,6 +57,9 @@ video:
   default_duration_seconds: 5
   min_duration_seconds: 2
   max_duration_seconds: 30
+  # Auto-split beats longer than max_clip_seconds into shorter sub-shots for quality and lower risk.
+  max_clip_seconds: 10
+  split_target_seconds: 8
   generate_audio: false
   poll_initial_seconds: 2
   poll_max_seconds: 30

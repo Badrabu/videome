@@ -123,6 +123,7 @@ def build_analyzer_messages(
         "- Preserve EVERY distinct section, scene, or timed segment from the script as its own beat. Do NOT limit to 4 shots.\n"
         "- If the script includes timestamps or durations (e.g. '0-4s', '5-10s', '[6s]', 'Section 1 (5 seconds)'), "
         "calculate the exact integer duration_seconds for each beat and set target_duration_seconds to their sum.\n"
+        "- If a section is longer than 10 seconds, break it into consecutive 5–8 second visual beats with distinct actions/angles whose duration_seconds sum to that section's length.\n"
         "- Assign only the characters from the saved library who actually appear in each beat.\n"
         "- Keep visual summaries concrete and action-focused so a video model can generate each shot cleanly.\n"
         "Return one JSON object with these keys:\n"

@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
 from videome.analyzer import ALLOWED_STYLES, AnalyzerError, load_content_brief
 from videome.settings import PROJECT_ROOT, load_settings
 from videome.vault import FILL_VIEWS, Vault, VaultError, slugify
+
+SPLIT_CAMERA_MOVES = (
+    "establishing wide shot",
+    "medium action shot",
+    "tight reaction close-up",
+    "dynamic side-angle shot",
+    "slow push-in detail shot",
+    "dramatic over-the-shoulder angle",
+)
 
 HIGH_MOTION_PATTERN = re.compile(
     r"\b("
@@ -71,12 +81,12 @@ class ShotPlanner:
         shots: list[dict] = []
         shots.extend(_missing_view_shots(characters, self.settings, preset))
 
-        video_count = len(beats)
-        default_duration = _shot_duration(brief, video_count, preset, video)
+        default_duration = _shot_duration(brief, len(beats), preset, video)
         animate_images = [_resolved(path) for path in (brief.get("animate_images") or [])]
         unused_animate = list(animate_images)
+        video_shots: list[dict] = []
 
-        for index, beat in enumerate(beats, start=1):
+        for beat_index, beat in enumerate(beats, start=1):
             summary = str(beat.get("summary") or "").strip()
             if not summary:
                 raise PlannerError("each beat needs a summary")
@@ -88,7 +98,7 @@ class ShotPlanner:
                 unused_animate.remove(animate_path)
 
             beat_characters = _beat_characters(characters, beat.get("characters"))
-            beat_duration = _beat_duration(beat.get("duration_seconds"), default_duration, video)
+            sub_durations = _split_durations(beat.get("duration_seconds"), default_duration, video)
             high_motion = bool(HIGH_MOTION_PATTERN.search(summary))
             needs_consistency = bool(beat_characters) and animate_path is None
             route = route_model(
@@ -105,41 +115,69 @@ class ShotPlanner:
                     character_names.append(entry["name"])
                     references.extend(entry["references"])
 
-            first_frame = animate_path
-            chain_from_previous = (
-                index > 1 and not references and first_frame is None
-            )
-            camera = str(preset.get("camera") or "simple motivated camera move")
-            prompt = _video_prompt(
-                action=summary,
-                camera=camera,
-                preset=preset,
-                characters=beat_characters if needs_consistency else [],
-                main_message=str(brief.get("main_message") or ""),
-            )
-            shots.append(
-                {
-                    "shot_id": f"shot-{index:02d}",
+            sub_count = len(sub_durations)
+            base_camera = str(preset.get("camera") or "simple motivated camera move")
+            source_total = sum(sub_durations)
+
+            for sub_idx, sub_dur in enumerate(sub_durations, start=1):
+                shot_num = len(video_shots) + 1
+                is_split = sub_count > 1
+                camera = (
+                    SPLIT_CAMERA_MOVES[(sub_idx - 1) % len(SPLIT_CAMERA_MOVES)]
+                    if is_split
+                    else base_camera
+                )
+                sub_action = (
+                    f"{summary} (Part {sub_idx}/{sub_count}: {camera})"
+                    if is_split
+                    else summary
+                )
+                # Only use first_frame animate_path on part 1; subsequent parts chain or reuse character refs.
+                first_frame = animate_path if sub_idx == 1 else None
+                chain_from_previous = (
+                    shot_num > 1 and not references and first_frame is None
+                )
+                prompt = _video_prompt(
+                    action=sub_action,
+                    camera=camera,
+                    preset=preset,
+                    characters=beat_characters if needs_consistency else [],
+                    main_message=str(brief.get("main_message") or ""),
+                )
+                entry_shot = {
+                    "shot_id": f"shot-{shot_num:02d}",
                     "kind": "video",
                     "route": route["route"],
-                    "mode": route["mode"],
+                    "mode": route["mode"] if not (is_split and sub_idx > 1 and animate_path and not references) else "image-to-video",
                     "model": route["model"],
                     "prompt": prompt,
-                    "duration": beat_duration,
+                    "duration": sub_dur,
                     "resolution": str(video.get("default_resolution") or "720p"),
                     "aspect_ratio": str(video.get("default_aspect_ratio") or "9:16"),
                     "camera": camera,
-                    "action": summary,
-                    "character_references": character_names,
-                    "reference_images": references,
+                    "action": sub_action,
+                    "character_references": list(character_names),
+                    "reference_images": list(references),
                     "first_frame": first_frame,
                     "last_frame": None,
                     "chain_from_previous": chain_from_previous,
-                    "chain_to_next": index < video_count and not references,
+                    "chain_to_next": False,
                     "high_motion": high_motion,
                     "style": chosen_style,
+                    "beat_index": beat_index,
                 }
+                if is_split:
+                    entry_shot["sub_shot_index"] = sub_idx
+                    entry_shot["sub_shot_count"] = sub_count
+                    entry_shot["source_duration_seconds"] = source_total
+                video_shots.append(entry_shot)
+
+        total_video_shots = len(video_shots)
+        for i, shot_entry in enumerate(video_shots):
+            shot_entry["chain_to_next"] = (
+                i + 1 < total_video_shots and not shot_entry["reference_images"]
             )
+        shots.extend(video_shots)
 
         destination = (
             Path(output_path) if output_path else self.briefs_dir / "shot_plan.json"
@@ -401,6 +439,35 @@ def _beat_duration(raw_duration: object, fallback: int, video: dict) -> int:
     if duration <= 0:
         return fallback
     return min(maximum, max(minimum, duration))
+
+
+def _split_durations(raw_duration: object, fallback: int, video: dict) -> list[int]:
+    """Split beats longer than max_clip_seconds into even, shorter sub-shots."""
+    minimum = int(video.get("min_duration_seconds") or 2)
+    maximum = int(video.get("max_duration_seconds") or 30)
+    max_clip = int(video.get("max_clip_seconds") or 10)
+    target = int(video.get("split_target_seconds") or 8)
+    target = max(minimum, min(max_clip, target))
+
+    total = fallback
+    if raw_duration is not None and raw_duration != "":
+        try:
+            parsed = round(float(raw_duration))
+            if parsed > 0:
+                total = parsed
+        except (TypeError, ValueError):
+            pass
+
+    if total <= max_clip:
+        return [min(maximum, max(minimum, total))]
+
+    parts = max(2, math.ceil(total / target))
+    base, rem = divmod(total, parts)
+    chunks = [
+        min(maximum, max(minimum, base + (1 if i < rem else 0)))
+        for i in range(parts)
+    ]
+    return chunks
 
 
 def _beat_characters(selected: list[dict], beat_names: object) -> list[dict]:

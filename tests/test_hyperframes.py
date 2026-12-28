@@ -39,10 +39,12 @@ class HyperFramesTests(unittest.TestCase):
         self.assertIn("C &amp; D", doc)
         self.assertIn("Hello &quot;World&quot;", doc)
         self.assertIn("Follow us", doc)
-        self.assertIn('id="cap-0" class="clip caption-wrap" data-start="0.00" data-duration="3.85"', doc)
-        self.assertIn('id="cap-1" class="clip caption-wrap" data-start="4.00" data-duration="2.10"', doc)
+        self.assertIn('id="cap-0" class="clip caption-wrap" data-start="0.00" data-duration="3.85" data-track-index="3" data-track-kind="captions"', doc)
+        self.assertIn('id="cap-1" class="clip caption-wrap" data-start="4.00" data-duration="2.10" data-track-index="3" data-track-kind="captions"', doc)
         self.assertIn('id="outro-card" class="clip outro-overlay" data-start="6.20" data-duration="1.80"', doc)
         self.assertIn("window.addEventListener(\"resize\", fit)", doc)
+        self.assertNotIn("requestAnimationFrame", doc)
+        self.assertNotIn("performance.now", doc)
 
     def test_export_packages_approved_shots_and_reports_missing_cli(self):
         with tempfile.TemporaryDirectory() as tmp:

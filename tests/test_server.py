@@ -54,6 +54,21 @@ class OrchestratorTests(unittest.TestCase):
         self.assertEqual(ids, ["a/wan"])
         server._model_cache.clear()
 
+    def test_put_settings_rejects_bad_cost_limit(self):
+        from fastapi import HTTPException
+
+        with self.assertRaises(HTTPException):
+            server.put_settings({"cost": {"max_per_project_usd": -5}})
+        with self.assertRaises(HTTPException):
+            server.put_settings({"cost": {"max_per_project_usd": "abc"}})
+
+    def test_upload_music_rejects_empty_filename(self):
+        from fastapi import HTTPException
+
+        fake = mock.Mock(filename="")
+        with self.assertRaises(HTTPException):
+            server.upload_music(fake)
+
 
 if __name__ == "__main__":
     unittest.main()

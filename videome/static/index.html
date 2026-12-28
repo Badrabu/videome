@@ -1170,7 +1170,7 @@ async function refreshExports() {
           <a class="link-btn" href="${esc(data.hyperframes_html_url)}" target="_blank" rel="noopener">Preview HTML</a>
           ${data.hyperframes_reel_url ? `<a class="link-btn" href="${esc(data.hyperframes_reel_url)}" download>Download MP4</a>` : ""}
         </div>
-        <div class="muted" style="font-size:11.5px;">CLI: <code class="inline">npx hyperframes render exports/hyperframes -o exports/reel_hyperframes.mp4</code></div>
+        <div class="muted" style="font-size:11.5px;">Studio: <code class="inline">hyperframes preview exports/hyperframes</code></div>
       </div>`);
   }
   if (cards.length) {

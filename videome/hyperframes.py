@@ -20,30 +20,36 @@ class HyperFramesError(ValueError):
 THEMES = {
     "clean": {
         "accent": "#5554ec",
-        "card_bg": "rgba(17, 24, 39, 0.72)",
-        "title_bg": "linear-gradient(180deg, rgba(17,24,39,0.72) 0%, rgba(17,24,39,0.18) 60%, transparent 100%)",
-        "outro_bg": "linear-gradient(180deg, rgba(17,24,39,0.55) 0%, rgba(17,24,39,0.92) 100%)",
-        "font": "-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif",
+        "badge_ink": "#ffffff",
+        "card_bg": "rgba(17, 24, 39, 0.86)",
+        "cap_ink": "#ffffff",
+        "title_bg": "linear-gradient(180deg, rgba(17,24,39,0.82) 0%, rgba(17,24,39,0.38) 55%, transparent 100%)",
+        "outro_bg": "linear-gradient(180deg, transparent 0%, rgba(17,24,39,0.65) 55%, rgba(17,24,39,0.92) 100%)",
+        "font": "system-ui, -apple-system, 'Segoe UI', sans-serif",
         "radius": "18px",
         "pill_bg": "#ffffff",
         "pill_ink": "#111827",
     },
     "playful": {
-        "accent": "#f97316",
-        "card_bg": "rgba(255, 251, 235, 0.94)",
-        "title_bg": "linear-gradient(180deg, rgba(249,115,22,0.55) 0%, rgba(251,191,36,0.12) 60%, transparent 100%)",
-        "outro_bg": "linear-gradient(180deg, rgba(124,45,18,0.45) 0%, rgba(234,88,12,0.92) 100%)",
-        "font": "'Nunito', 'Rounded Mplus 1c', 'Trebuchet MS', system-ui, sans-serif",
-        "radius": "26px",
+        "accent": "#c2410c",
+        "badge_ink": "#ffffff",
+        "card_bg": "rgba(255, 247, 237, 0.96)",
+        "cap_ink": "#7c2d12",
+        "title_bg": "linear-gradient(180deg, rgba(67,20,7,0.86) 0%, rgba(124,45,18,0.48) 58%, transparent 100%)",
+        "outro_bg": "linear-gradient(180deg, transparent 0%, rgba(124,45,18,0.68) 55%, rgba(67,20,7,0.94) 100%)",
+        "font": "'Trebuchet MS', system-ui, -apple-system, sans-serif",
+        "radius": "24px",
         "pill_bg": "#fff7ed",
         "pill_ink": "#7c2d12",
     },
     "bold": {
         "accent": "#facc15",
-        "card_bg": "rgba(0, 0, 0, 0.86)",
-        "title_bg": "linear-gradient(180deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.25) 60%, transparent 100%)",
-        "outro_bg": "linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.95) 100%)",
-        "font": "'Inter', 'Arial Black', system-ui, sans-serif",
+        "badge_ink": "#111111",
+        "card_bg": "rgba(0, 0, 0, 0.90)",
+        "cap_ink": "#ffffff",
+        "title_bg": "linear-gradient(180deg, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.45) 55%, transparent 100%)",
+        "outro_bg": "linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.68) 55%, rgba(0,0,0,0.95) 100%)",
+        "font": "'Arial Black', system-ui, -apple-system, sans-serif",
         "radius": "10px",
         "pill_bg": "#facc15",
         "pill_ink": "#000000",
@@ -190,12 +196,13 @@ def build_hyperframes_html(
                 caption_els.append(
                     f'    <div id="cap-{i}" class="clip caption-wrap" '
                     f'data-start="{c["start"]:.2f}" data-duration="{cap_dur:.2f}" '
-                    f'data-track-index="3"><div class="caption-box">{esc(c["caption"])}</div></div>'
+                    f'data-track-index="3" data-track-kind="captions">'
+                    f'<div class="caption-box">{esc(c["caption"])}</div></div>'
                 )
 
-    cap_ink = "#7c2d12" if theme_name == "playful" else "#ffffff"
-    caption_size = 28 if width <= 720 else 38
-    intro_size = 44 if width <= 720 else 62
+    cap_ink = theme["cap_ink"]
+    caption_size = 26 if width <= 720 else 36
+    intro_size = 38 if width <= 720 else 56
 
     return f"""<!doctype html>
 <html lang="en">
@@ -231,55 +238,54 @@ def build_hyperframes_html(
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
-    padding: 96px 48px 48px;
+    padding: 156px 72px 48px 72px;
     background: {theme["title_bg"]};
     pointer-events: none;
   }}
   .intro-badge {{
     align-self: flex-start;
     background: {theme["accent"]};
-    color: { "#000" if theme_name == "bold" else "#fff" };
-    font-size: 15px;
+    color: {theme["badge_ink"]};
+    font-size: 20px;
     font-weight: 800;
-    letter-spacing: 0.12em;
-    padding: 6px 14px;
+    letter-spacing: 0.1em;
+    padding: 6px 16px;
     border-radius: 99px;
     margin-bottom: 16px;
   }}
   .intro-title {{
     color: #fff;
     font-size: {intro_size}px;
-    line-height: 1.12;
+    line-height: 1.16;
     font-weight: 800;
     letter-spacing: -0.02em;
-    text-shadow: 0 4px 20px rgba(0,0,0,0.45);
-    max-width: 92%;
+    text-shadow: 0 3px 16px rgba(0,0,0,0.65);
+    max-width: 100%;
   }}
   .caption-wrap {{
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    padding: 0 36px 92px;
+    padding: 0 72px 260px 72px;
     pointer-events: none;
   }}
   .caption-box {{
     background: {theme["card_bg"]};
     color: {cap_ink};
     font-size: {caption_size}px;
-    line-height: 1.3;
+    line-height: 1.32;
     font-weight: 700;
     text-align: center;
     padding: 14px 22px;
     border-radius: {theme["radius"]};
-    backdrop-filter: blur(8px);
-    box-shadow: 0 10px 28px rgba(0,0,0,0.32);
-    max-width: 94%;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.38);
+    max-width: 100%;
   }}
   .outro-overlay {{
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    padding: 64px 40px 140px;
+    padding: 64px 72px 280px 72px;
     background: {theme["outro_bg"]};
     pointer-events: none;
   }}
@@ -291,7 +297,7 @@ def build_hyperframes_html(
     text-align: center;
     padding: 18px 34px;
     border-radius: 99px;
-    box-shadow: 0 12px 30px rgba(0,0,0,0.38);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.42);
   }}
 </style>
 </head>
@@ -310,7 +316,7 @@ def build_hyperframes_html(
 {chr(10).join(audio_els)}
   </div>
 <script>
-// Minimal seekable timeline with zero external dependencies (offline-safe & deterministic).
+// Deterministic seekable timeline (zero external dependencies, passes hyperframes lint).
 (function () {{
   const total = {total_duration:.2f};
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -336,7 +342,7 @@ def build_hyperframes_html(
   const applyAt = (rawTime) => {{
     const t = clamp(Number(rawTime) || 0, 0, total);
     const intro = document.getElementById("intro-card");
-    if (intro) animateClip(intro, t, 0.45, 0.45, 22);
+    if (intro) animateClip(intro, t, 0.35, 0.35, 18);
     document.querySelectorAll(".caption-wrap").forEach(el => {{
       const inner = el.querySelector(".caption-box") || el;
       animateClip(el, t, 0.25, 0.25, 0);
@@ -347,10 +353,9 @@ def build_hyperframes_html(
       }}
     }});
     const outro = document.getElementById("outro-card");
-    if (outro) animateClip(outro, t, 0.4, 0.0, 20);
+    if (outro) animateClip(outro, t, 0.35, 0.0, 18);
   }};
 
-  // Register on HyperFrames runtime timeline hook.
   window.__timelines = window.__timelines || {{}};
   window.__timelines["main"] = {{
     duration: () => total,
@@ -358,7 +363,7 @@ def build_hyperframes_html(
     pause: () => {{}},
   }};
 
-  // Preview playback in a normal browser when opened directly.
+  // Show the opening frame cleanly when opened outside the capture runtime.
   if (!window.__hyperframes) {{
     const main = document.getElementById("main");
     const fit = () => {{
@@ -377,24 +382,7 @@ def build_hyperframes_html(
     }};
     fit();
     window.addEventListener("resize", fit);
-
-    const videos = [...document.querySelectorAll(".shot-video")];
-    const startWall = performance.now();
-    const tick = () => {{
-      const t = ((performance.now() - startWall) / 1000) % total;
-      applyAt(t);
-      videos.forEach(v => {{
-        const s = parseFloat(v.dataset.start || "0");
-        const d = parseFloat(v.dataset.duration || "0");
-        const active = t >= s && t < s + d;
-        v.style.display = active ? "block" : "none";
-        if (active && v.paused) v.play().catch(() => {{}});
-        if (!active && !v.paused) v.pause();
-      }});
-      requestAnimationFrame(tick);
-    }};
-    applyAt(0);
-    requestAnimationFrame(tick);
+    applyAt(0.5);
   }}
 }})();
 </script>

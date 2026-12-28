@@ -123,9 +123,19 @@ def get_settings():
 @app.put("/api/settings")
 def put_settings(body: dict):
     current = _read_json(OVERRIDES_PATH, {}) or {}
-    for section in ("models", "cost"):
-        if isinstance(body.get(section), dict):
-            current.setdefault(section, {}).update(body[section])
+    if isinstance(body.get("models"), dict):
+        current.setdefault("models", {}).update(body["models"])
+    if isinstance(body.get("cost"), dict):
+        cost_in = dict(body["cost"])
+        if "max_per_project_usd" in cost_in and cost_in["max_per_project_usd"] is not None:
+            try:
+                val = float(cost_in["max_per_project_usd"])
+            except (TypeError, ValueError):
+                raise HTTPException(400, "Cost limit must be a number")
+            if val < 0:
+                raise HTTPException(400, "Cost limit cannot be negative")
+            cost_in["max_per_project_usd"] = val
+        current.setdefault("cost", {}).update(cost_in)
     OVERRIDES_PATH.write_text(json.dumps(current, indent=2), encoding="utf-8")
     return get_settings()
 
@@ -159,7 +169,7 @@ def edit_shot(shot_id: str, body: dict):
     shots = _plan_shots()
     for shot in shots:
         if shot["shot_id"] == shot_id:
-            for key in ("prompt", "model", "duration", "resolution"):
+            for key in ("prompt", "model", "duration", "resolution", "action"):
                 if key in body:
                     shot[key] = body[key]
             _save_plan(shots)
@@ -291,10 +301,14 @@ def add_character(name: str = Form(...), kind: str = Form("character"),
                   style_notes: str = Form(""), images: list[UploadFile] = File(...)):
     paths = []
     for up in images:
+        if not up.filename:
+            continue
         dest = PROJECT_ROOT / "assets" / Path(up.filename).name
         with dest.open("wb") as handle:
             shutil.copyfileobj(up.file, handle)
         paths.append(str(dest))
+    if not paths:
+        raise HTTPException(400, "At least one image file is required")
     try:
         return Vault().register(name, paths, kind=kind, style_notes=style_notes)
     except Exception as error:
@@ -438,6 +452,8 @@ def latest_export():
 
 @app.post("/api/music")
 def upload_music(file: UploadFile = File(...)):
+    if not file.filename:
+        raise HTTPException(400, "Missing audio filename")
     dest = PROJECT_ROOT / "assets" / Path(file.filename).name
     with dest.open("wb") as handle:
         shutil.copyfileobj(file.file, handle)

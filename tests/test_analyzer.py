@@ -146,6 +146,33 @@ class AnalyzerTests(unittest.TestCase):
         with self.assertRaises(AnalyzerError):
             analyzer.analyze_input("   ", [])
 
+    def test_reasoning_text_around_json_and_beat_timing_preserved(self) -> None:
+        brief = copy.deepcopy(VALID_BRIEF)
+        brief["beats"] = [
+            {"index": i, "summary": f"Beat {i}", "duration_seconds": i + 3, "characters": ["Elon"], "image_paths": []}
+            for i in range(1, 6)
+        ]
+        brief["target_shot_count"] = 5
+        brief["target_duration_seconds"] = 30
+        raw_text = "Thinking through the script...\n" + json.dumps(brief) + "\nDone."
+        parsed = parse_brief_json(raw_text)
+        normalized = normalize_content_brief(parsed, source_text="5 sections", image_paths=[])
+        self.assertEqual(len(normalized["beats"]), 5)
+        self.assertEqual(normalized["beats"][0]["duration_seconds"], 4)
+        self.assertEqual(normalized["beats"][4]["duration_seconds"], 8)
+        self.assertEqual(normalized["beats"][0]["characters"], ["Elon"])
+
+    def test_large_png_compressed_for_llm(self) -> None:
+        from PIL import Image
+        from videome.openrouter_client import image_data_payload
+
+        big = self.temp / "big.png"
+        Image.new("RGBA", (2048, 2048), (200, 120, 60, 255)).save(big, format="PNG")
+        payload = image_data_payload(big, max_edge=1024, flatten_to_jpeg=True)
+        url = payload["image_url"]["url"]
+        self.assertTrue(url.startswith("data:image/jpeg;base64,"))
+        self.assertLess(len(url), 250_000)
+
 
 if __name__ == "__main__":
     unittest.main()

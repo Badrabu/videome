@@ -142,7 +142,14 @@ def put_settings(body: dict):
 
 # ---------- plan ----------
 @app.post("/api/plan")
-def make_plan(text: str = Form(...), style: str = Form(""), images: list[UploadFile] = File(default=[])):
+def make_plan(
+    text: str = Form(...),
+    style: str = Form(""),
+    video_format: str = Form("auto"),
+    cast_mode: str = Form("auto"),
+    characters: str = Form(""),
+    images: list[UploadFile] = File(default=[]),
+):
     saved = []
     for up in images:
         if not up.filename:
@@ -151,17 +158,58 @@ def make_plan(text: str = Form(...), style: str = Form(""), images: list[UploadF
         with dest.open("wb") as handle:
             shutil.copyfileobj(up.file, handle)
         saved.append(str(dest))
+    selected_characters: list[str] | None = None
+    if cast_mode == "selected":
+        raw = characters.strip()
+        if not raw:
+            selected_characters = []
+        else:
+            try:
+                parsed = json.loads(raw)
+                selected_characters = [str(item) for item in parsed] if isinstance(parsed, list) else []
+            except ValueError:
+                selected_characters = [item.strip() for item in raw.split(",") if item.strip()]
+    vault_entries = Vault().list_entries()
+    if selected_characters is not None:
+        wanted = {c.lower().strip() for c in selected_characters}
+        cast_context = [
+            e for e in vault_entries
+            if str(e.get("slug") or "").lower() in wanted or str(e.get("name") or "").lower() in wanted
+        ]
+    else:
+        cast_context = vault_entries
     try:
-        brief = Analyzer().analyze_input(text, saved)
-        ShotPlanner().plan_shots(brief, style=style or None)
+        brief = Analyzer().analyze_input(
+            text,
+            saved,
+            video_format=video_format or "auto",
+            cast=cast_context,
+        )
+        ShotPlanner().plan_shots(
+            brief,
+            style=style or None,
+            selected_characters=selected_characters,
+        )
     except Exception as error:
+        import sys
+        print(f"POST /api/plan error: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
         raise HTTPException(400, str(error))
-    return {"brief": _read_json(BRIEF_PATH), "shots": _plan_shots()}
+    plan_data = _read_json(PLAN_PATH, {}) or {}
+    return {
+        "brief": _read_json(BRIEF_PATH),
+        "shots": plan_data.get("shots", []),
+        "selected_characters": plan_data.get("selected_characters", []),
+    }
 
 
 @app.get("/api/plan")
 def get_plan():
-    return {"brief": _read_json(BRIEF_PATH), "shots": _plan_shots()}
+    plan_data = _read_json(PLAN_PATH, {}) or {}
+    return {
+        "brief": _read_json(BRIEF_PATH),
+        "shots": plan_data.get("shots", []),
+        "selected_characters": plan_data.get("selected_characters", []),
+    }
 
 
 @app.put("/api/plan/shots/{shot_id}")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import mimetypes
 import urllib.error
@@ -191,7 +192,22 @@ class OpenRouterClient:
         if response_format:
             payload["response_format"] = response_format
 
-        response = self._post("/chat/completions", payload)
+        try:
+            response = self._post("/chat/completions", payload)
+        except OpenRouterHTTPError as error:
+            msg = str(error).lower()
+            if (
+                response_format
+                and error.status_code == 400
+                and any(
+                    tok in msg
+                    for tok in ("response_format", "json_object", "invalid argument", "unsupported")
+                )
+            ):
+                payload.pop("response_format", None)
+                response = self._post("/chat/completions", payload)
+            else:
+                raise
         text = _chat_text(response)
         usage = response.get("usage") or {}
         cost = usage.get("cost")
@@ -374,15 +390,69 @@ def _chat_text(response: dict) -> str:
     raise OpenRouterError("OpenRouter chat response contained no text")
 
 
-def image_data_payload(path: Path) -> dict:
+def image_data_payload(
+    path: Path,
+    *,
+    max_edge: int | None = 1536,
+    max_bytes: int = 2_000_000,
+    flatten_to_jpeg: bool = False,
+) -> dict:
     image_path = Path(path)
     if not image_path.is_file():
         raise OpenRouterError(f"Reference image not found: {image_path}")
+    raw = image_path.read_bytes()
     mime = mimetypes.guess_type(image_path.name)[0] or "image/png"
-    encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
+    out_bytes = raw
+    out_mime = mime
+
+    if flatten_to_jpeg or len(raw) > max_bytes or max_edge is not None:
+        try:
+            from PIL import Image, ImageOps
+
+            with Image.open(io.BytesIO(raw)) as img:
+                fmt = (img.format or "").upper()
+                if fmt == "JPEG":
+                    out_mime = "image/jpeg"
+                elif fmt == "WEBP":
+                    out_mime = "image/webp"
+                elif fmt == "GIF":
+                    out_mime = "image/gif"
+                elif fmt == "PNG":
+                    out_mime = "image/png"
+
+                needs_resize = max_edge is not None and max(img.size) > max_edge
+                needs_encode = flatten_to_jpeg or needs_resize or len(raw) > max_bytes
+                if needs_encode:
+                    img = ImageOps.exif_transpose(img)
+                    if needs_resize:
+                        img.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
+                    buf = io.BytesIO()
+                    if flatten_to_jpeg or (img.mode not in ("RGBA", "LA", "P") and len(raw) > max_bytes):
+                        # Composite transparency onto white so dark line art stays clear for vision LLMs.
+                        if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                            rgba = img.convert("RGBA")
+                            bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                            bg.paste(rgba, mask=rgba.split()[-1])
+                            rgb = bg
+                        else:
+                            rgb = img.convert("RGB")
+                        rgb.save(buf, format="JPEG", quality=85, optimize=True)
+                        out_mime = "image/jpeg"
+                    else:
+                        if img.mode not in ("RGB", "RGBA", "L", "LA"):
+                            img = img.convert("RGBA")
+                        img.save(buf, format="PNG", optimize=True)
+                        out_mime = "image/png"
+                    out_bytes = buf.getvalue()
+        except Exception:
+            # Keep raw bytes if Pillow cannot decode (e.g., synthetic test fixtures).
+            out_bytes = raw
+            out_mime = mime
+
+    encoded = base64.b64encode(out_bytes).decode("ascii")
     return {
         "type": "image_url",
-        "image_url": {"url": f"data:{mime};base64,{encoded}"},
+        "image_url": {"url": f"data:{out_mime};base64,{encoded}"},
     }
 
 

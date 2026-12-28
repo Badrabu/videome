@@ -72,7 +72,7 @@ class ShotPlanner:
         shots.extend(_missing_view_shots(characters, self.settings, preset))
 
         video_count = len(beats)
-        duration = _shot_duration(brief, video_count, preset, video)
+        default_duration = _shot_duration(brief, video_count, preset, video)
         animate_images = [_resolved(path) for path in (brief.get("animate_images") or [])]
         unused_animate = list(animate_images)
 
@@ -86,8 +86,11 @@ class ShotPlanner:
                 animate_path = unused_animate.pop(0)
             elif animate_path in unused_animate:
                 unused_animate.remove(animate_path)
+
+            beat_characters = _beat_characters(characters, beat.get("characters"))
+            beat_duration = _beat_duration(beat.get("duration_seconds"), default_duration, video)
             high_motion = bool(HIGH_MOTION_PATTERN.search(summary))
-            needs_consistency = bool(characters) and animate_path is None
+            needs_consistency = bool(beat_characters) and animate_path is None
             route = route_model(
                 missing_view=False,
                 animate_image=animate_path is not None,
@@ -98,7 +101,7 @@ class ShotPlanner:
             references = []
             character_names = []
             if needs_consistency:
-                for entry in characters:
+                for entry in beat_characters:
                     character_names.append(entry["name"])
                     references.extend(entry["references"])
 
@@ -111,7 +114,7 @@ class ShotPlanner:
                 action=summary,
                 camera=camera,
                 preset=preset,
-                characters=characters if needs_consistency else [],
+                characters=beat_characters if needs_consistency else [],
                 main_message=str(brief.get("main_message") or ""),
             )
             shots.append(
@@ -122,7 +125,7 @@ class ShotPlanner:
                     "mode": route["mode"],
                     "model": route["model"],
                     "prompt": prompt,
-                    "duration": duration,
+                    "duration": beat_duration,
                     "resolution": str(video.get("default_resolution") or "720p"),
                     "aspect_ratio": str(video.get("default_aspect_ratio") or "9:16"),
                     "camera": camera,
@@ -384,6 +387,36 @@ def _shot_duration(brief: dict, video_count: int, preset: dict, video: dict) -> 
     else:
         duration = default
     return min(maximum, max(minimum, duration))
+
+
+def _beat_duration(raw_duration: object, fallback: int, video: dict) -> int:
+    minimum = int(video.get("min_duration_seconds") or 2)
+    maximum = int(video.get("max_duration_seconds") or 30)
+    if raw_duration is None or raw_duration == "":
+        return fallback
+    try:
+        duration = round(float(raw_duration))
+    except (TypeError, ValueError):
+        return fallback
+    if duration <= 0:
+        return fallback
+    return min(maximum, max(minimum, duration))
+
+
+def _beat_characters(selected: list[dict], beat_names: object) -> list[dict]:
+    if not selected:
+        return []
+    if not isinstance(beat_names, list) or not beat_names:
+        return selected
+    wanted = {slugify(str(item)) for item in beat_names if str(item).strip()}
+    if not wanted:
+        return selected
+    matched = [
+        entry
+        for entry in selected
+        if entry["slug"] in wanted or slugify(entry["name"]) in wanted
+    ]
+    return matched or selected
 
 
 def _video_prompt(

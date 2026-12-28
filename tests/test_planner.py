@@ -249,6 +249,27 @@ class PlannerTests(unittest.TestCase):
         plan_json = json.loads((self.temp / "briefs" / "shot_plan.json").read_text())
         self.assertEqual(plan_json["selected_characters"], ["kitchen"])
 
+    def test_per_beat_duration_and_characters_with_six_shots(self) -> None:
+        self.vault.register("Mina", [self.mina], views=["front"])
+        self.vault.register("Kitchen", [self.garden], kind="anchor")
+        brief = self._brief(
+            main_message="Six-part story",
+            character_anchor_images=[],
+            animate_images=[],
+            beats=[
+                {"summary": f"Scene {i}", "duration_seconds": 3 + (i % 4), "characters": ["Mina"] if i % 2 else ["Kitchen"], "image_paths": []}
+                for i in range(1, 7)
+            ],
+            target_shot_count=6,
+            target_duration_seconds=27,
+        )
+        shots = self.planner.plan_shots(brief, selected_characters=["mina", "kitchen"])
+        video = [shot for shot in shots if shot["kind"] == "video"]
+        self.assertEqual(len(video), 6)
+        self.assertEqual([s["duration"] for s in video], [4, 5, 6, 3, 4, 5])
+        self.assertEqual(video[0]["character_references"], ["Mina"])
+        self.assertEqual(video[1]["character_references"], ["Kitchen"])
+
 
 if __name__ == "__main__":
     unittest.main()

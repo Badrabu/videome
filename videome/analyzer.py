@@ -50,6 +50,9 @@ class Analyzer:
         image_paths: list[str] | None = None,
         *,
         output_path: str | Path | None = None,
+        video_format: str = "auto",
+        cast: list[dict] | None = None,
+        model: str | None = None,
     ) -> str:
         source_text = (text or "").strip()
         if not source_text:
@@ -58,12 +61,21 @@ class Analyzer:
         images = _normalize_image_paths(image_paths or [])
         self.client.api_key()
 
-        messages = build_analyzer_messages(source_text, images)
+        models_cfg = self.settings.get("models") or {}
+        chosen_model = model or models_cfg.get("llm_strong") or models_cfg.get("llm")
+
+        messages = build_analyzer_messages(
+            source_text,
+            images,
+            video_format=video_format,
+            cast=cast,
+        )
         result = self.client.complete_chat(
             messages,
+            model=chosen_model,
             response_format={"type": "json_object"},
             purpose="content_brief",
-            extra_log={"image_count": len(images)},
+            extra_log={"image_count": len(images), "video_format": video_format},
         )
         raw_brief = parse_brief_json(result["text"])
         brief = normalize_content_brief(
@@ -77,30 +89,63 @@ class Analyzer:
         return write_content_brief(brief, destination)
 
 
-def build_analyzer_messages(text: str, image_paths: list[str]) -> list[dict]:
+FORMAT_GUIDANCE = {
+    "auto": "Match the exact structure and total length implied by the input script. Never merge distinct sections or cap at 4 shots.",
+    "short_reel": "Short vertical 9:16 reel (roughly 15–30 seconds, 3–6+ distinct shots matching the script).",
+    "reel": "Full vertical 9:16 reel / Short (roughly 30–60 seconds, 6–12+ distinct shots matching every beat in the script).",
+    "long_video": "Longer multi-scene video (60+ seconds, 10–25+ distinct shots covering every section and transition cleanly).",
+}
+
+
+def build_analyzer_messages(
+    text: str,
+    image_paths: list[str],
+    *,
+    video_format: str = "auto",
+    cast: list[dict] | None = None,
+) -> list[dict]:
     image_list = "\n".join(f"- {path}" for path in image_paths) or "- (none)"
+    cast_lines = []
+    for entry in cast or []:
+        name = str(entry.get("name") or "").strip()
+        if not name:
+            continue
+        kind = str(entry.get("kind") or "character")
+        notes = str(entry.get("style_notes") or "").strip()
+        cast_lines.append(f"- {name} ({kind})" + (f": {notes}" if notes else ""))
+    cast_block = "\n".join(cast_lines) or "- (none selected)"
+    format_hint = FORMAT_GUIDANCE.get(video_format, FORMAT_GUIDANCE["auto"])
+
     instruction = (
-        "You write a Content Brief for a short vertical 9:16 reel.\n"
-        "The user input is either an article/long post with images, or a kids-book marketing brief.\n"
+        "Think carefully through the user's script and plan a structured Content Brief JSON for video production.\n"
+        f"Format target: {format_hint}\n"
+        "IMPORTANT rules:\n"
+        "- Preserve EVERY distinct section, scene, or timed segment from the script as its own beat. Do NOT limit to 4 shots.\n"
+        "- If the script includes timestamps or durations (e.g. '0-4s', '5-10s', '[6s]', 'Section 1 (5 seconds)'), "
+        "calculate the exact integer duration_seconds for each beat and set target_duration_seconds to their sum.\n"
+        "- Assign only the characters from the saved library who actually appear in each beat.\n"
+        "- Keep visual summaries concrete and action-focused so a video model can generate each shot cleanly.\n"
         "Return one JSON object with these keys:\n"
         "- input_type: article or marketing_brief\n"
         "- main_message: string\n"
         "- key_points: array of strings\n"
-        "- beats: array of {index, summary, image_paths}\n"
+        "- beats: array of {index, summary, duration_seconds, characters, image_paths}\n"
         "- character_anchor_images: array of image paths that should become character anchors\n"
         "- animate_images: array of image paths that should be animated directly\n"
         "- style: kids_book, explainer, or marketing\n"
-        "- target_shot_count: integer\n"
-        "- target_duration_seconds: integer\n"
-        "Use only the provided image paths. Do not invent file paths.\n"
-        f"Available images:\n{image_list}\n\n"
-        f"Input text:\n{text}"
+        "- target_shot_count: integer (must equal the number of beats)\n"
+        "- target_duration_seconds: integer (sum of beat duration_seconds)\n"
+        "Use only the provided image paths in image_paths. Do not invent file paths.\n"
+        f"Saved library cast & anchors:\n{cast_block}\n\n"
+        f"Available uploaded images:\n{image_list}\n\n"
+        f"Input script / text:\n{text}"
     )
     content: list[dict] | str
     if image_paths:
         content = [{"type": "text", "text": instruction}]
         for path in image_paths:
-            payload = image_data_payload(Path(path))
+            # Downscale & flatten PNGs for LLM analysis to avoid oversized multimodal requests.
+            payload = image_data_payload(Path(path), max_edge=1024, flatten_to_jpeg=True)
             content.append(
                 {
                     "type": "image_url",
@@ -112,7 +157,7 @@ def build_analyzer_messages(text: str, image_paths: list[str]) -> list[dict]:
     return [
         {
             "role": "system",
-            "content": "Return only valid JSON for the Content Brief. No markdown.",
+            "content": "Return only valid JSON for the Content Brief. No markdown or extra commentary.",
         },
         {"role": "user", "content": content},
     ]
@@ -122,8 +167,15 @@ def parse_brief_json(text: str) -> dict:
     cleaned = FENCE_PATTERN.sub("", (text or "").strip()).strip()
     try:
         data = json.loads(cleaned)
-    except json.JSONDecodeError as error:
-        raise AnalyzerError("LLM response was not valid Content Brief JSON") from error
+    except json.JSONDecodeError:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start == -1 or end <= start:
+            raise AnalyzerError("LLM response was not valid Content Brief JSON")
+        try:
+            data = json.loads(cleaned[start : end + 1])
+        except json.JSONDecodeError as error:
+            raise AnalyzerError("LLM response was not valid Content Brief JSON") from error
     if not isinstance(data, dict):
         raise AnalyzerError("Content Brief JSON must be an object")
     return data
@@ -223,17 +275,35 @@ def _normalize_beats(value: object, image_paths: list[str]) -> list[dict]:
         raise AnalyzerError("beats must be a non-empty array")
     beats = []
     for index, item in enumerate(value, start=1):
+        duration_seconds = None
+        characters: list[str] = []
         if isinstance(item, str):
             summary = item.strip()
             beat_images: list[str] = []
         elif isinstance(item, dict):
             summary = str(item.get("summary") or "").strip()
             beat_images = _known_images(item.get("image_paths"), image_paths, "beats.image_paths")
+            raw_dur = item.get("duration_seconds")
+            if raw_dur is not None and raw_dur != "":
+                try:
+                    parsed_dur = round(float(raw_dur))
+                    if parsed_dur > 0:
+                        duration_seconds = parsed_dur
+                except (TypeError, ValueError):
+                    pass
+            raw_chars = item.get("characters")
+            if isinstance(raw_chars, list):
+                characters = [str(c).strip() for c in raw_chars if str(c).strip()]
         else:
             raise AnalyzerError("each beat must be a string or object")
         if not summary:
             raise AnalyzerError("each beat needs a summary")
-        beats.append({"index": index, "summary": summary, "image_paths": beat_images})
+        beat = {"index": index, "summary": summary, "image_paths": beat_images}
+        if duration_seconds is not None:
+            beat["duration_seconds"] = duration_seconds
+        if characters:
+            beat["characters"] = characters
+        beats.append(beat)
     return beats
 
 

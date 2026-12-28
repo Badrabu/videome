@@ -727,9 +727,18 @@
       </div>
 
       <div class="form-row">
-        <div class="form-col" style="max-width: 220px;">
+        <div class="form-col" style="max-width: 190px;">
           <label class="field-label" for="style">Style preset</label>
           <select id="style"><option value="">Auto-detect</option></select>
+        </div>
+        <div class="form-col" style="max-width: 210px;">
+          <label class="field-label" for="videoFormat">Format / length</label>
+          <select id="videoFormat">
+            <option value="auto">Auto (follow script)</option>
+            <option value="short_reel">Short reel (15–30s)</option>
+            <option value="reel">Full reel / Short (30–60s)</option>
+            <option value="long_video">Long video (60s+)</option>
+          </select>
         </div>
         <div class="form-col">
           <label class="field-label">Reference images (optional)</label>
@@ -1300,12 +1309,12 @@ function priceLabel(m) {
   return v != null && !isNaN(n) && n > 0 ? ` · $${n < 0.001 ? (n * 1e6).toFixed(2) + "/M tok" : n.toFixed(3)}` : "";
 }
 const KINDS = [
-  ["llm", "Brief & planning (LLM)"],
-  ["image", "Character views (image)"],
-  ["video", "Video generation"],
-  ["tts", "Voiceover (TTS)"],
+  ["llm_strong", "Planning & reasoning (LLM)", "llm"],
+  ["image", "Character views (image)", "image"],
+  ["video", "Video generation", "video"],
+  ["tts", "Voiceover (TTS)", "tts"],
 ];
-async function loadModelKind(kind, title) {
+async function loadModelKind(kind, title, apiKind) {
   let box = $(`#mbox-${kind}`);
   if (!box) {
     $("#modelPickers").insertAdjacentHTML("beforeend", `
@@ -1324,7 +1333,7 @@ async function loadModelKind(kind, title) {
   const cnt = $(`#cnt-${kind}`), input = $(`#m-${kind}`), hint = $(`#h-${kind}`), errEl = $(`#err-${kind}`);
   cnt.textContent = "Loading…"; cnt.className = "tag"; errEl.innerHTML = "";
   try {
-    const list = await api(`/api/models/${kind}`);
+    const list = await api(`/api/models/${apiKind || kind}`);
     $(`#dl-${kind}`).innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}${priceLabel(m)}</option>`).join("");
     cnt.textContent = `${list.length} available`; cnt.className = "tag accent";
     const show = () => {
@@ -1354,14 +1363,14 @@ async function loadModelKind(kind, title) {
     input.placeholder = settings.models?.[kind] || "Model slug";
     hint.textContent = "";
     errEl.innerHTML = `<div class="err-box"><span>Could not load list: ${esc(e.message)}</span><button type="button" data-retry="${kind}">Retry</button></div>`;
-    errEl.querySelector("button").onclick = () => loadModelKind(kind, title);
+    errEl.querySelector("button").onclick = () => loadModelKind(kind, title, apiKind);
   }
 }
 function loadModels(force = false) {
   const wrap = $("#modelPickers");
   if (wrap.dataset.ready && !force) return;
   wrap.dataset.ready = 1;
-  KINDS.forEach(([k, t]) => loadModelKind(k, t));
+  KINDS.forEach(([k, t, a]) => loadModelKind(k, t, a));
 }
 $("#refreshModelsBtn").onclick = () => loadModels(true);
 

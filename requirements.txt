@@ -2,3 +2,4 @@ PyYAML>=6.0
 fastapi
 uvicorn
 python-multipart
+Pillow>=10.0

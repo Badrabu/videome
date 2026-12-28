@@ -219,7 +219,17 @@ def edit_shot(shot_id: str, body: dict):
         if shot["shot_id"] == shot_id:
             for key in ("prompt", "model", "duration", "resolution", "action"):
                 if key in body:
-                    shot[key] = body[key]
+                    if key == "duration" and body[key] not in (None, ""):
+                        try:
+                            val = int(body[key])
+                        except (TypeError, ValueError):
+                            raise HTTPException(400, "Duration must be an integer (seconds)")
+                        video_cfg = load_settings().get("video") or {}
+                        lo = int(video_cfg.get("min_duration_seconds") or 2)
+                        hi = int(video_cfg.get("max_duration_seconds") or 30)
+                        shot[key] = max(lo, min(hi, val))
+                    else:
+                        shot[key] = body[key]
             _save_plan(shots)
             return shot
     raise HTTPException(404, "unknown shot")

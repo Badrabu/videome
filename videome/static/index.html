@@ -1113,9 +1113,16 @@ async function tick(force) {
         ${castBadges ? `<div class="shot-cast">${castBadges}</div>` : ""}
         <textarea data-f="prompt" aria-label="Prompt for ${esc(s.shot_id)}">${esc(s.prompt)}</textarea>
         <select data-f="model" aria-label="Model for ${esc(s.shot_id)}">${modelOptions(s.model)}</select>
-        <div class="shot-meta">
-          <span>${s.duration ? esc(s.duration) + "s · " : ""}${esc(s.aspect_ratio || "9:16")}</span>
-          <span>${s.cost_usd != null ? "$" + Number(s.cost_usd).toFixed(3) : "—"}</span>
+        <div class="shot-meta" style="gap:6px;">
+          <div style="display:flex;align-items:center;gap:5px;">
+            <select data-f="duration" aria-label="Duration for ${esc(s.shot_id)}" style="width:auto;padding:4px 7px;font-size:12px;">
+              ${[...new Set([2,3,4,5,6,8,10,12,15,20,30, Number(s.duration)||5])].sort((a,b)=>a-b).map(d => `<option value="${d}" ${Number(s.duration)===d?"selected":""}>${d}s</option>`).join("")}
+            </select>
+            <select data-f="resolution" aria-label="Resolution for ${esc(s.shot_id)}" style="width:auto;padding:4px 7px;font-size:12px;">
+              ${["480p","720p","1080p"].map(r => `<option value="${r}" ${(s.resolution||"720p")===r?"selected":""}>${r}</option>`).join("")}
+            </select>
+          </div>
+          <span>${s.cost_usd != null ? "$" + Number(s.cost_usd).toFixed(3) : (Number(s.duration) > 10 ? `<span style="color:var(--warn);font-weight:600;">Long clip</span>` : "—")}</span>
         </div>
         ${s.error ? `<div class="err">${esc(s.error)}</div>` : ""}
         <div class="actions">

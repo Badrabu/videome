@@ -201,6 +201,15 @@ class Vault:
                 entries.append(self._read_manifest(folder))
         return entries
 
+    def remove_entry(self, character_name: str) -> dict:
+        folder, manifest = self._load_character(character_name)
+        resolved = folder.resolve()
+        base = self.characters_dir.resolve()
+        if resolved.parent != base:
+            raise VaultError(f"Refusing to remove unexpected path: {resolved}")
+        shutil.rmtree(resolved)
+        return {"removed": manifest.get("name") or character_name, "slug": manifest.get("slug")}
+
     def _load_character(self, character_name: str) -> tuple[Path, dict]:
         slug = slugify(character_name)
         folder = self.characters_dir / slug

@@ -645,7 +645,7 @@
   <nav aria-label="Main navigation">
     <button data-tab="create" class="on">Create</button>
     <button data-tab="models">Models</button>
-    <button data-tab="vault">Characters</button>
+    <button data-tab="vault">Library</button>
   </nav>
   <div class="spacer"></div>
   <div class="header-pills">
@@ -674,6 +674,58 @@
       <h2>1 · Your content</h2>
       <p class="sub">Paste an article, post, or kids-book brief. Attach images to animate or reuse as character anchors.</p>
       <textarea id="text" placeholder="Example: Mina the orange fox loves baking. She mixes dough in her sunny kitchen, pulls a golden loaf from the oven, and shares it with her friends."></textarea>
+
+      <div class="cast-panel" id="castPanel">
+        <div class="cast-head">
+          <div class="cast-head-left">
+            <label>Cast &amp; anchors for this reel</label>
+            <span class="tag accent" id="castModeBadge">Auto-match</span>
+          </div>
+          <div class="cast-head-actions">
+            <button type="button" class="btn ghost sm" id="castAutoBtn" title="Let the planner match characters mentioned in your script">Auto</button>
+            <button type="button" class="btn ghost sm" id="castNoneBtn" title="Use no saved characters for this reel">None</button>
+            <button type="button" class="btn soft sm" id="quickAddToggle">+ New</button>
+          </div>
+        </div>
+        <div class="cast-strip" id="castStrip">
+          <span class="muted" style="font-size:12.5px;">Loading library…</span>
+        </div>
+        <div class="quick-add hidden" id="quickAddBox">
+          <div class="form-grid-2" style="margin-top:0;">
+            <div>
+              <label class="field-label" for="qName">Name</label>
+              <input type="text" id="qName" placeholder="e.g., Toby the rabbit">
+            </div>
+            <div>
+              <label class="field-label" for="qKind">Type</label>
+              <select id="qKind">
+                <option value="character">Character</option>
+                <option value="anchor">Anchor / setting</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-col">
+              <label class="field-label">Images</label>
+              <label class="file-picker" id="fpQuickImages">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span class="fp-text">Choose images…</span>
+                <input type="file" id="qImages" multiple accept="image/*">
+              </label>
+            </div>
+            <div class="form-col" style="flex:1.4 1 220px;">
+              <label class="field-label" for="qNotes">Style notes</label>
+              <input type="text" id="qNotes" placeholder="brown rabbit, blue scarf">
+            </div>
+            <div class="form-col fixed" style="display:flex;gap:6px;">
+              <button type="button" class="btn sm" id="qSaveBtn">Save &amp; select</button>
+              <button type="button" class="btn ghost sm" id="qCancelBtn">Cancel</button>
+            </div>
+          </div>
+          <div class="err" id="qErr"></div>
+        </div>
+      </div>
+
       <div class="form-row">
         <div class="form-col" style="max-width: 220px;">
           <label class="field-label" for="style">Style preset</label>
@@ -853,8 +905,22 @@
     </div>
 
     <div class="card">
-      <h2>Vault</h2>
-      <div id="chars" style="margin-top: 12px;"></div>
+      <div class="card-head">
+        <div>
+          <h2>Reusable library</h2>
+          <p class="sub">Save characters and locations once—reuse them across ongoing stories or skip them for standalone posts.</p>
+        </div>
+        <span class="tag accent" id="libCount">0 saved</span>
+      </div>
+      <div class="lib-toolbar">
+        <div class="seg-filter" id="libFilter">
+          <button type="button" data-f="all" class="on">All</button>
+          <button type="button" data-f="character">Characters</button>
+          <button type="button" data-f="anchor">Anchors</button>
+        </div>
+        <input type="text" id="libSearch" placeholder="Search by name or style notes…" style="max-width:260px;">
+      </div>
+      <div id="chars" style="margin-top: 6px;"></div>
     </div>
   </section>
 </main>
@@ -897,16 +963,18 @@ function bindFilePicker(inputId, wrapId, fallback) {
 const resetImgPicker = bindFilePicker("#images", "#fpImages", "Choose images…");
 bindFilePicker("#oMusic", "#fpMusic", "Add music…");
 const resetCharPicker = bindFilePicker("#cImages", "#fpCharImages", "Choose reference images…");
+const resetQuickPicker = bindFilePicker("#qImages", "#fpQuickImages", "Choose images…");
 
 // Tabs
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
   ["create", "models", "vault"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "models") { loadModels(); loadEngines(); }
-  if (b.dataset.tab === "vault") loadChars();
+  if (b.dataset.tab === "vault") loadLibrary();
 });
 
 let settings = {}, videoModels = [], engineStatus = null;
+let libraryEntries = [], castMode = "auto", selectedSlugs = new Set(), libFilter = "all";
 
 async function init() {
   try {
@@ -929,6 +997,11 @@ async function init() {
   loadEngines();
   refreshCost();
   const plan = await api("/api/plan").catch(() => ({ shots: [] }));
+  if (Array.isArray(plan.selected_characters) && plan.selected_characters.length) {
+    castMode = "selected";
+    selectedSlugs = new Set(plan.selected_characters);
+  }
+  await loadLibrary();
   if (plan.shots?.length) showPlan(plan);
   await refreshExports();
   setInterval(tick, 3000);
@@ -964,6 +1037,10 @@ $("#planBtn").onclick = async () => {
   const fd = new FormData();
   fd.append("text", text);
   fd.append("style", $("#style").value);
+  fd.append("cast_mode", castMode);
+  if (castMode === "selected") {
+    fd.append("characters", JSON.stringify([...selectedSlugs]));
+  }
   [...$("#images").files].forEach(f => fd.append("images", f));
   $("#planBtn").disabled = true;
   $("#planBtn").textContent = "Planning…";
@@ -988,7 +1065,8 @@ function showPlan(plan) {
     $("#briefBadges").innerHTML = [
       `<span class="tag accent">${vidCount} shot${vidCount === 1 ? "" : "s"}</span>`,
       `<span class="tag">${esc(prettyLabel(style))}</span>`,
-      dur ? `<span class="tag">~${esc(dur)}s target</span>` : ""
+      dur ? `<span class="tag">~${esc(dur)}s target</span>` : "",
+      ...(plan.selected_characters || []).map(slug => `<span class="tag approved">${esc(prettyLabel(slug))}</span>`)
     ].filter(Boolean).join("");
   }
   $("#boardCard").classList.remove("hidden");
@@ -1001,7 +1079,14 @@ async function tick(force) {
   if (editing && force !== true) return;
   let shots;
   try { shots = await api("/api/shots"); } catch { return; }
-  const html = shots.map(s => `
+  const html = shots.map(s => {
+    const refs = s.character_references || [];
+    const castBadges = [
+      ...refs.map(n => `<span class="tag accent">${esc(n)}</span>`),
+      s.chain_from_previous ? `<span class="tag">Chained</span>` : "",
+      s.first_frame && !s.chain_from_previous ? `<span class="tag">Animated</span>` : "",
+    ].filter(Boolean).join("");
+    return `
     <article class="shot ${s.status === "approved" ? "is-approved" : ""}" data-id="${esc(s.shot_id)}">
       <div class="media ${s.clip_url ? "" : "empty"}">
         ${s.clip_url
@@ -1016,6 +1101,7 @@ async function tick(force) {
           <span class="shot-id">${esc(s.shot_id)}</span>
           <span class="tag ${esc(s.status)}">${esc(s.status)}</span>
         </div>
+        ${castBadges ? `<div class="shot-cast">${castBadges}</div>` : ""}
         <textarea data-f="prompt" aria-label="Prompt for ${esc(s.shot_id)}">${esc(s.prompt)}</textarea>
         <select data-f="model" aria-label="Model for ${esc(s.shot_id)}">${modelOptions(s.model)}</select>
         <div class="shot-meta">
@@ -1029,7 +1115,8 @@ async function tick(force) {
           ${s.status === "pending" || s.status === "approved" ? `<button class="btn sm bad-ghost" data-a="reject">Reject</button>` : ""}
         </div>
       </div>
-    </article>`).join("");
+    </article>`;
+  }).join("");
   if ($("#board").dataset.sig !== html) {
     $("#board").innerHTML = html;
     $("#board").dataset.sig = html;
@@ -1314,60 +1401,236 @@ async function loadEngines() {
     </div>`).join("");
 }
 
-// Vault tab
-async function loadChars() {
-  const wrap = $("#chars");
+// Reusable Library & Per-Reel Cast Picker
+function charThumbUrl(c) {
+  const first = c?.images?.[0];
+  if (!first) return "";
+  if (typeof first === "string") {
+    return "/files/" + first.replace(/^.*?(characters\/)/, "$1");
+  }
+  if (first.path && c.slug) {
+    return `/files/characters/${encodeURIComponent(c.slug)}/${encodeURIComponent(first.path)}`;
+  }
+  return "";
+}
+
+async function loadLibrary() {
   try {
-    const list = await api("/api/characters");
-    if (!list.length) {
-      wrap.innerHTML = `
-        <div class="empty-state">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <b>No characters or anchors yet</b>
-          <p>Add a character above with 1–2 images to keep faces, colors, and style consistent across every shot.</p>
-        </div>`;
-      return;
-    }
-    wrap.innerHTML = list.map(c => `
-      <div class="char-card">
-        <img src="${c.images?.[0] ? "/files/" + String(c.images[0]).replace(/^.*?(characters\/)/, "$1") : ""}" onerror="this.style.visibility='hidden'" alt="${esc(c.name)}">
-        <div style="min-width:0;flex:1;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <b>${esc(c.name)}</b>
-            <span class="tag">${esc(prettyLabel(c.kind))}</span>
-            <span class="tag accent">${(c.images || []).length} ref${(c.images || []).length === 1 ? "" : "s"}</span>
-          </div>
-          <div class="muted" style="font-size:13px;margin-top:2px;">${esc(c.style_notes || "No style notes")}</div>
-        </div>
-        ${c.kind === "character" ? `<button class="btn sm ghost" onclick="fillViews('${esc(c.name)}',this)">Generate missing views</button>` : ""}
-      </div>`).join("");
+    libraryEntries = await api("/api/characters");
+    renderCastPicker();
+    renderLibrary();
   } catch (e) {
-    wrap.innerHTML = `<div class="err-box"><span>Could not load vault: ${esc(e.message)}</span><button type="button" onclick="loadChars()">Retry</button></div>`;
+    $("#castStrip").innerHTML = `<span class="err">Could not load library: ${esc(e.message)}</span>`;
+    $("#chars").innerHTML = `<div class="err-box"><span>Could not load library: ${esc(e.message)}</span><button type="button" onclick="loadLibrary()">Retry</button></div>`;
   }
 }
+
+function loadChars() {
+  return loadLibrary();
+}
+
+function updateCastBadge() {
+  const badge = $("#castModeBadge");
+  if (!badge) return;
+  if (castMode === "auto") {
+    badge.textContent = "Auto-match";
+    badge.className = "tag accent";
+  } else if (selectedSlugs.size === 0) {
+    badge.textContent = "None selected";
+    badge.className = "tag planned";
+  } else {
+    badge.textContent = `${selectedSlugs.size} selected`;
+    badge.className = "tag approved";
+  }
+  $("#castAutoBtn")?.classList.toggle("soft", castMode === "auto");
+  $("#castNoneBtn")?.classList.toggle("soft", castMode === "selected" && selectedSlugs.size === 0);
+}
+
+function renderCastPicker() {
+  const strip = $("#castStrip");
+  if (!strip) return;
+  updateCastBadge();
+  if (!libraryEntries.length) {
+    strip.innerHTML = `<span class="muted" style="font-size:12.5px;">No saved characters or anchors yet. Click <b>+ New</b> to add one and reuse it in future reels.</span>`;
+    return;
+  }
+  strip.innerHTML = libraryEntries.map(c => {
+    const slug = c.slug || c.name;
+    const on = castMode === "selected" && selectedSlugs.has(slug);
+    const thumb = charThumbUrl(c);
+    const initial = esc((c.name || "?").trim().charAt(0).toUpperCase());
+    return `
+      <button type="button" class="cast-chip ${on ? "on" : ""}" data-slug="${esc(slug)}" title="${esc(c.style_notes || c.name)}">
+        ${thumb
+          ? `<img src="${esc(thumb)}" alt="${esc(c.name)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex'"><span class="chip-fallback" style="display:none">${initial}</span>`
+          : `<span class="chip-fallback">${initial}</span>`
+        }
+        <span class="chip-meta">
+          <span class="chip-name">${esc(c.name)}</span>
+          <span class="chip-kind">${esc(prettyLabel(c.kind || "character"))}</span>
+        </span>
+        <span class="cast-check">${on ? "✓" : ""}</span>
+      </button>`;
+  }).join("");
+}
+
+function toggleCastSlug(slug) {
+  castMode = "selected";
+  if (selectedSlugs.has(slug)) selectedSlugs.delete(slug);
+  else selectedSlugs.add(slug);
+  renderCastPicker();
+  renderLibrary();
+}
+
+$("#castStrip")?.addEventListener("click", e => {
+  const chip = e.target.closest(".cast-chip");
+  if (chip) toggleCastSlug(chip.dataset.slug);
+});
+$("#castAutoBtn")?.addEventListener("click", () => {
+  castMode = "auto";
+  renderCastPicker();
+  renderLibrary();
+});
+$("#castNoneBtn")?.addEventListener("click", () => {
+  castMode = "selected";
+  selectedSlugs.clear();
+  renderCastPicker();
+  renderLibrary();
+});
+$("#quickAddToggle")?.addEventListener("click", () => {
+  $("#quickAddBox").classList.toggle("hidden");
+});
+$("#qCancelBtn")?.addEventListener("click", () => {
+  $("#quickAddBox").classList.add("hidden");
+  $("#qErr").textContent = "";
+});
+$("#qSaveBtn")?.addEventListener("click", async () => {
+  const name = $("#qName").value.trim();
+  const files = [...$("#qImages").files];
+  if (!name) { $("#qErr").textContent = "Enter a character or anchor name."; return; }
+  if (!files.length) { $("#qErr").textContent = "Choose at least one reference image."; return; }
+  const fd = new FormData();
+  fd.append("name", name);
+  fd.append("kind", $("#qKind").value);
+  fd.append("style_notes", $("#qNotes").value);
+  files.forEach(f => fd.append("images", f));
+  $("#qSaveBtn").disabled = true;
+  $("#qErr").textContent = "";
+  try {
+    const created = await api("/api/characters", { method: "POST", body: fd });
+    const slug = created.slug || name;
+    castMode = "selected";
+    selectedSlugs.add(slug);
+    $("#qName").value = ""; $("#qNotes").value = ""; $("#qImages").value = "";
+    resetQuickPicker();
+    $("#quickAddBox").classList.add("hidden");
+    await loadLibrary();
+  } catch (e) {
+    $("#qErr").textContent = e.message;
+  }
+  $("#qSaveBtn").disabled = false;
+});
+
+function renderLibrary() {
+  const wrap = $("#chars");
+  const countEl = $("#libCount");
+  if (countEl) countEl.textContent = `${libraryEntries.length} saved`;
+  if (!wrap) return;
+  const q = ($("#libSearch")?.value || "").trim().toLowerCase();
+  const filtered = libraryEntries.filter(c => {
+    if (libFilter !== "all" && (c.kind || "character") !== libFilter) return false;
+    if (q) {
+      const hay = `${c.name || ""} ${c.style_notes || ""} ${c.kind || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  if (!filtered.length) {
+    wrap.innerHTML = libraryEntries.length
+      ? `<div class="empty-state"><b>No matches</b><p>Try a different filter or search term.</p></div>`
+      : `
+        <div class="empty-state">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <b>Your library is empty</b>
+          <p>Add characters or settings above once, then pick which ones appear in each new reel.</p>
+        </div>`;
+    return;
+  }
+  wrap.innerHTML = `<div class="lib-grid">` + filtered.map(c => {
+    const slug = c.slug || c.name;
+    const inReel = castMode === "selected" && selectedSlugs.has(slug);
+    const thumb = charThumbUrl(c);
+    const views = [...new Set((c.images || []).map(i => typeof i === "object" ? i.view : "").filter(Boolean))];
+    return `
+      <article class="lib-card ${inReel ? "in-reel" : ""}">
+        <div class="lib-thumb">
+          ${thumb ? `<img src="${esc(thumb)}" alt="${esc(c.name)}" onerror="this.style.visibility='hidden'">` : ""}
+          <span class="tag badge-corner">${esc(prettyLabel(c.kind || "character"))}</span>
+          ${inReel ? `<span class="tag approved badge-inreel">In this reel</span>` : ""}
+        </div>
+        <div class="lib-body">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <b style="font-size:14.5px;">${esc(c.name)}</b>
+            <span class="muted" style="font-size:12px;">${(c.images || []).length} ref${(c.images || []).length === 1 ? "" : "s"}</span>
+          </div>
+          <div class="muted" style="font-size:12.5px;min-height:18px;">${esc(c.style_notes || "No style notes")}</div>
+          ${views.length ? `<div class="lib-views">${views.map(v => `<span class="tag">${esc(prettyLabel(v))}</span>`).join("")}</div>` : ""}
+          <div class="actions" style="margin-top:auto;padding-top:6px;">
+            <button type="button" class="btn sm ${inReel ? "soft" : ""}" onclick="toggleCastSlug('${esc(slug)}')">${inReel ? "✓ Selected" : "Use in reel"}</button>
+            ${c.kind === "character" ? `<button type="button" class="btn sm ghost" onclick="fillViews('${esc(c.name)}',this)">Fill views</button>` : ""}
+            <button type="button" class="btn sm bad-ghost" onclick="removeChar('${esc(c.name)}')" title="Remove from library">Remove</button>
+          </div>
+        </div>
+      </article>`;
+  }).join("") + `</div>`;
+}
+
+$("#libFilter")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-f]");
+  if (!b) return;
+  libFilter = b.dataset.f;
+  document.querySelectorAll("#libFilter button").forEach(x => x.classList.toggle("on", x === b));
+  renderLibrary();
+});
+$("#libSearch")?.addEventListener("input", renderLibrary);
+
 async function fillViews(name, b) {
   b.disabled = true; b.textContent = "Generating…";
   try {
     await jpost(`/api/characters/${encodeURIComponent(name)}/fill-views`);
-    loadChars();
+    await loadLibrary();
   } catch (e) {
     alert(e.message);
     b.disabled = false;
-    b.textContent = "Generate missing views";
+    b.textContent = "Fill views";
+  }
+}
+async function removeChar(name) {
+  if (!confirm(`Remove "${name}" from your reusable library?`)) return;
+  try {
+    const res = await api(`/api/characters/${encodeURIComponent(name)}`, { method: "DELETE" });
+    if (res.slug) selectedSlugs.delete(res.slug);
+    await loadLibrary();
+  } catch (e) {
+    alert(e.message);
   }
 }
 $("#cAdd").onclick = async () => {
+  const name = $("#cName").value.trim();
+  const files = [...$("#cImages").files];
+  if (!name) { $("#cErr").textContent = "Enter a name."; return; }
+  if (!files.length) { $("#cErr").textContent = "Choose at least one reference image."; return; }
   const fd = new FormData();
-  fd.append("name", $("#cName").value);
+  fd.append("name", name);
   fd.append("kind", $("#cKind").value);
   fd.append("style_notes", $("#cNotes").value);
-  [...$("#cImages").files].forEach(f => fd.append("images", f));
+  files.forEach(f => fd.append("images", f));
   $("#cErr").textContent = "";
   try {
     await api("/api/characters", { method: "POST", body: fd });
     $("#cName").value = ""; $("#cNotes").value = ""; $("#cImages").value = "";
     resetCharPicker();
-    loadChars();
+    await loadLibrary();
   } catch (e) {
     $("#cErr").textContent = e.message;
   }

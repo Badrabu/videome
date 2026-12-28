@@ -54,6 +54,7 @@ class ShotPlanner:
         *,
         style: str | None = None,
         output_path: str | Path | None = None,
+        selected_characters: list[str] | None = None,
     ) -> list[dict]:
         brief = _load_brief(content_brief, self.root)
         chosen_style = (style or brief.get("style") or "").strip()
@@ -66,7 +67,7 @@ class ShotPlanner:
         if not isinstance(beats, list) or not beats:
             raise PlannerError("Content Brief needs at least one beat")
 
-        characters = _select_characters(self.vault, brief)
+        characters = _select_characters(self.vault, brief, selected=selected_characters)
         shots: list[dict] = []
         shots.extend(_missing_view_shots(characters, self.settings, preset))
 
@@ -140,7 +141,13 @@ class ShotPlanner:
         destination = (
             Path(output_path) if output_path else self.briefs_dir / "shot_plan.json"
         )
-        write_shot_plan(shots, destination, brief=brief, style=chosen_style)
+        write_shot_plan(
+            shots,
+            destination,
+            brief=brief,
+            style=chosen_style,
+            selected_characters=[c["slug"] for c in characters],
+        )
         return shots
 
 
@@ -184,6 +191,7 @@ def write_shot_plan(
     *,
     brief: dict,
     style: str,
+    selected_characters: list[str] | None = None,
 ) -> str:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -191,6 +199,7 @@ def write_shot_plan(
         "style": style,
         "main_message": brief.get("main_message"),
         "shot_count": len(shots),
+        "selected_characters": list(selected_characters or []),
         "shots": shots,
     }
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -216,10 +225,21 @@ def _load_brief(content_brief: dict | str | Path, root: Path) -> dict:
     return brief
 
 
-def _select_characters(vault: Vault, brief: dict) -> list[dict]:
+def _select_characters(
+    vault: Vault,
+    brief: dict,
+    *,
+    selected: list[str] | None = None,
+) -> list[dict]:
     entries = vault.list_entries()
     if not entries:
         return []
+
+    explicit_keys = None
+    if selected is not None:
+        explicit_keys = {slugify(item) for item in selected if str(item).strip()}
+        if not explicit_keys:
+            return []
 
     anchor_images = {_resolved(path) for path in (brief.get("character_anchor_images") or [])}
     anchor_names = {Path(path).name for path in (brief.get("character_anchor_images") or [])}
@@ -231,20 +251,28 @@ def _select_characters(vault: Vault, brief: dict) -> list[dict]:
         ]
     ).lower()
 
-    selected = []
+    chosen = []
     for manifest in entries:
         name = str(manifest.get("name") or "")
         slug = str(manifest.get("slug") or slugify(name))
-        try:
-            references = vault.get_character_references(name or slug)
-        except VaultError as error:
-            raise PlannerError(str(error)) from error
-        known_paths = _vault_paths(vault, manifest, references)
-        known_names = {Path(path).name for path in known_paths}
-        matched_image = bool(anchor_images & known_paths) or bool(anchor_names & known_names)
-        matched_name = bool(name) and name.lower() in text_blob
-        if matched_image or matched_name:
-            selected.append(
+        if explicit_keys is not None:
+            matched = slug in explicit_keys or slugify(name) in explicit_keys
+        else:
+            try:
+                references = vault.get_character_references(name or slug)
+            except VaultError as error:
+                raise PlannerError(str(error)) from error
+            known_paths = _vault_paths(vault, manifest, references)
+            known_names = {Path(path).name for path in known_paths}
+            matched_image = bool(anchor_images & known_paths) or bool(anchor_names & known_names)
+            matched_name = bool(name) and name.lower() in text_blob
+            matched = matched_image or matched_name
+        if matched:
+            try:
+                references = vault.get_character_references(name or slug)
+            except VaultError as error:
+                raise PlannerError(str(error)) from error
+            chosen.append(
                 {
                     "name": name,
                     "slug": slug,
@@ -258,7 +286,7 @@ def _select_characters(vault: Vault, brief: dict) -> list[dict]:
                     "image_count": len(manifest.get("images") or []),
                 }
             )
-    return selected
+    return chosen
 
 
 def _vault_paths(vault: Vault, manifest: dict, references: list[str]) -> set[str]:

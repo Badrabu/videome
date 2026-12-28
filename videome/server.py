@@ -315,6 +315,14 @@ def add_character(name: str = Form(...), kind: str = Form("character"),
         raise HTTPException(400, str(error))
 
 
+@app.delete("/api/characters/{name}")
+def remove_character(name: str):
+    try:
+        return Vault().remove_entry(name)
+    except Exception as error:
+        raise HTTPException(404, str(error))
+
+
 
 # ---------- orchestrator ----------
 _run: dict = {"state": "idle", "log": [], "current": None}

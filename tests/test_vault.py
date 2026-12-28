@@ -116,6 +116,16 @@ class VaultTests(unittest.TestCase):
         with self.assertRaises(VaultError):
             get_character_references("definitely-missing-character")
 
+    def test_remove_entry_deletes_only_target(self) -> None:
+        self.vault.register("Mina", [self.image_a], views=["front"])
+        self.vault.register("Toby", [self.image_b], views=["front"])
+        removed = self.vault.remove_entry("Mina")
+        self.assertEqual(removed["slug"], "mina")
+        names = [e["name"] for e in self.vault.list_entries()]
+        self.assertEqual(names, ["Toby"])
+        with self.assertRaises(VaultError):
+            self.vault.remove_entry("Mina")
+
 
 if __name__ == "__main__":
     unittest.main()

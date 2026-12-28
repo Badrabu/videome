@@ -221,6 +221,34 @@ class PlannerTests(unittest.TestCase):
         self.assertGreaterEqual(len(shots), 2)
         self.assertTrue((self.temp / "briefs" / "shot_plan.json").is_file())
 
+    def test_explicit_cast_empty_skips_auto_matched_characters(self) -> None:
+        self.vault.register("Mina", [self.mina], views=["front"])
+        brief = self._brief(
+            main_message="Mina bakes bread",
+            character_anchor_images=[],
+            animate_images=[],
+            beats=[{"summary": "Mina waves in the kitchen", "image_paths": []}],
+        )
+        shots = self.planner.plan_shots(brief, selected_characters=[])
+        video = [shot for shot in shots if shot["kind"] == "video"]
+        self.assertEqual(video[0]["character_references"], [])
+        self.assertEqual(video[0]["reference_images"], [])
+
+    def test_explicit_cast_picks_only_selected_library_entries(self) -> None:
+        self.vault.register("Mina", [self.mina], views=["front"])
+        self.vault.register("Kitchen", [self.garden], kind="anchor")
+        brief = self._brief(
+            main_message="Mina bakes bread",
+            character_anchor_images=[],
+            animate_images=[],
+            beats=[{"summary": "A quiet pan across the room", "image_paths": []}],
+        )
+        shots = self.planner.plan_shots(brief, selected_characters=["kitchen"])
+        video = [shot for shot in shots if shot["kind"] == "video"]
+        self.assertEqual(video[0]["character_references"], ["Kitchen"])
+        plan_json = json.loads((self.temp / "briefs" / "shot_plan.json").read_text())
+        self.assertEqual(plan_json["selected_characters"], ["kitchen"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from videome.analyzer import Analyzer
 from videome.assembler import Assembler
+from videome.hyperframes import HyperFramesError, check_engines, export_hyperframes
 from videome.planner import ShotPlanner
 from videome.review import ReviewGate
 from videome.settings import OVERRIDES_PATH, PROJECT_ROOT, load_settings
@@ -388,6 +389,43 @@ def _export(body: dict) -> dict:
         music_path=music or None,
         brief_path=str(BRIEF_PATH) if BRIEF_PATH.is_file() else None,
     )
+
+
+@app.get("/api/engines")
+def engines_status():
+    return check_engines()
+
+
+@app.get("/api/export/status")
+def export_status():
+    ffmpeg_reel = PROJECT_ROOT / "exports" / "reel.mp4"
+    hf_html = PROJECT_ROOT / "exports" / "hyperframes" / "index.html"
+    hf_reel = PROJECT_ROOT / "exports" / "reel_hyperframes.mp4"
+    return {
+        "ffmpeg_reel_url": "/files/exports/reel.mp4" if ffmpeg_reel.is_file() else None,
+        "hyperframes_html_url": "/files/exports/hyperframes/index.html" if hf_html.is_file() else None,
+        "hyperframes_reel_url": "/files/exports/reel_hyperframes.mp4" if hf_reel.is_file() else None,
+    }
+
+
+@app.post("/api/export/hyperframes")
+def export_hf(body: dict | None = None):
+    body = body or {}
+    try:
+        return export_hyperframes(
+            root=PROJECT_ROOT,
+            title=body.get("hyperframes_title"),
+            outro=body.get("hyperframes_outro"),
+            show_captions=bool(body.get("hyperframes_captions", True)),
+            theme=str(body.get("hyperframes_theme") or "clean"),
+            music_path=body.get("music_path") or None,
+            brief_path=str(BRIEF_PATH) if BRIEF_PATH.is_file() else None,
+            render=bool(body.get("hyperframes_render")),
+        )
+    except HyperFramesError as error:
+        raise HTTPException(400, str(error))
+    except Exception as error:
+        raise HTTPException(400, str(error))
 
 
 @app.get("/api/export/latest")

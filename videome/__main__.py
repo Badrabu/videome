@@ -91,6 +91,12 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--music", help="Local background music file")
     export.add_argument("--long", action="store_true", help="Also export a longer cut")
     export.add_argument("--brief", help="Content Brief used for voiceover text")
+    export.add_argument("--hyperframes", action="store_true", help="Build a HyperFrames HTML composition in exports/hyperframes/")
+    export.add_argument("--hf-title", help="Intro hook title for HyperFrames")
+    export.add_argument("--hf-outro", help="Outro call-to-action for HyperFrames")
+    export.add_argument("--hf-theme", choices=("clean", "playful", "bold"), default="clean")
+    export.add_argument("--hf-no-captions", action="store_true")
+    export.add_argument("--hf-render", action="store_true", help="Also run hyperframes render CLI if installed")
 
     run = sub.add_parser("run", help="Run the whole pipeline: analyze, plan, generate, review, export")
     run.add_argument("--text")
@@ -235,6 +241,24 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "export":
+            if args.hyperframes:
+                from videome.hyperframes import HyperFramesError, export_hyperframes
+
+                try:
+                    result = export_hyperframes(
+                        title=args.hf_title,
+                        outro=args.hf_outro,
+                        show_captions=not args.hf_no_captions,
+                        theme=args.hf_theme,
+                        music_path=args.music,
+                        brief_path=args.brief,
+                        render=args.hf_render,
+                    )
+                except HyperFramesError as error:
+                    print(str(error), file=sys.stderr)
+                    return 1
+                print(json.dumps(result, indent=2))
+                return 0
             summary = Assembler().assemble_reel(
                 crossfade=args.crossfade,
                 chain_frames=not args.no_chain,

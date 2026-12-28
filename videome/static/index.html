@@ -3,219 +3,1060 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Videome</title>
+<title>Videome — OpenRouter Video Orchestrator</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b5bf0'/%3E%3Cpath d='M12 9.5l11 6.5-11 6.5z' fill='white'/%3E%3C/svg%3E">
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --ink:#14161a; --muted:#6b7280; --line:#e5e7eb; --accent:#5b5bf0; --ok:#16a34a; --bad:#dc2626; --warn:#d97706; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:15px/1.5 Inter,system-ui,sans-serif; background:var(--bg); color:var(--ink); }
-  header { display:flex; align-items:center; gap:24px; padding:14px 28px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
-  .logo { font-weight:700; font-size:18px; letter-spacing:-.02em; } .logo b { color:var(--accent); }
-  nav { display:flex; gap:4px; } nav button { background:none; border:0; padding:8px 14px; border-radius:8px; color:var(--muted); font:inherit; cursor:pointer; }
-  nav button.on { background:#eef0ff; color:var(--accent); font-weight:600; }
-  .spacer { flex:1; } .pill { padding:4px 12px; border-radius:99px; background:#f1f3f5; font-size:13px; color:var(--muted); }
-  main { max-width:1100px; margin:28px auto; padding:0 20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:18px; }
-  h2 { margin:0 0 4px; font-size:17px; } .sub { color:var(--muted); margin:0 0 14px; font-size:14px; }
-  textarea, input, select { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; background:#fff; }
-  textarea { min-height:120px; resize:vertical; } label { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
-  .row { display:flex; gap:12px; align-items:end; flex-wrap:wrap; } .row > * { flex:1; min-width:160px; }
-  button.btn { background:var(--accent); color:#fff; border:0; padding:10px 18px; border-radius:10px; font:inherit; font-weight:600; cursor:pointer; }
-  button.btn:disabled { opacity:.5; cursor:wait; } button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
-  button.btn.ok { background:var(--ok); } button.btn.bad { background:var(--bad); } button.sm { padding:6px 12px; font-size:13px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:16px; }
-  .shot { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff; display:flex; flex-direction:column; }
-  .shot .media { aspect-ratio:9/16; background:#eceef2; display:flex; align-items:center; justify-content:center; color:var(--muted); max-height:360px; }
-  .shot video { width:100%; height:100%; object-fit:cover; } .shot .body { padding:12px; display:flex; flex-direction:column; gap:8px; flex:1; }
-  .shot textarea { min-height:70px; font-size:13px; } .tag { font-size:12px; padding:2px 9px; border-radius:99px; background:#f1f3f5; align-self:flex-start; }
-  .tag.approved { background:#dcfce7; color:var(--ok); } .tag.rejected,.tag.error { background:#fee2e2; color:var(--bad); }
-  .tag.generating { background:#fef3c7; color:var(--warn); } .tag.pending { background:#e0e7ff; color:var(--accent); }
-  .actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; }
-  .models { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
-  .hint { font-size:12px; color:var(--muted); margin-top:6px; min-height:18px; }
-  .err { color:var(--bad); font-size:13px; } video.reel { width:260px; border-radius:12px; }
-  .muted { color:var(--muted); } .hidden { display:none; } .char { display:flex; gap:12px; padding:10px 0; border-top:1px solid var(--line); align-items:center; }
-  .char img { width:48px; height:48px; border-radius:10px; object-fit:cover; background:#eee; }
+  :root {
+    --bg: #f5f6fa;
+    --bg-glow: #eceffe;
+    --card: #ffffff;
+    --card-soft: #fafbff;
+    --ink: #111827;
+    --ink-2: #374151;
+    --muted: #6b7280;
+    --line: #e5e7ef;
+    --line-strong: #d4d8e4;
+    --accent: #5554ec;
+    --accent-hover: #4544d6;
+    --accent-soft: #eef0ff;
+    --ok: #15803d;
+    --ok-bg: #dcfce7;
+    --bad: #b91c1c;
+    --bad-bg: #fee2e2;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --radius: 14px;
+    --radius-sm: 10px;
+    --shadow: 0 1px 2px rgba(17, 24, 39, 0.04), 0 4px 16px rgba(17, 24, 39, 0.03);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font: 14.5px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(900px 420px at 50% -120px, var(--bg-glow), transparent 70%), var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 12px 28px;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .logo-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 6px rgba(85, 84, 236, 0.3);
+  }
+  .logo b { color: var(--accent); }
+  nav {
+    display: flex;
+    gap: 2px;
+    background: #f1f2f7;
+    padding: 3px;
+    border-radius: 10px;
+  }
+  nav button {
+    background: transparent;
+    border: 0;
+    padding: 6px 14px;
+    border-radius: 8px;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+  nav button:hover { color: var(--ink); }
+  nav button.on {
+    background: #fff;
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.08);
+  }
+  .spacer { flex: 1; }
+  .header-pills { display: flex; align-items: center; gap: 8px; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 99px;
+    background: #f3f4f8;
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    display: inline-block;
+  }
+  .dot.ok { background: var(--ok); }
+  .dot.bad { background: var(--bad); }
+  .dot.warn { background: var(--warn); animation: pulse 1.3s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .cost-pill { gap: 8px; }
+  .mini-bar {
+    width: 44px;
+    height: 5px;
+    border-radius: 99px;
+    background: #e2e5ef;
+    overflow: hidden;
+    display: inline-block;
+  }
+  .mini-bar > i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    border-radius: 99px;
+    transition: width 0.3s ease;
+  }
+
+  /* Layout */
+  main { max-width: 1180px; margin: 24px auto 48px; padding: 0 22px; }
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .step-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 5px 11px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.7);
+    border: 1px solid var(--line);
+  }
+  .step-chip .num {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #eceef5;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-chip.done { color: var(--ok); border-color: #bbf7d0; background: #f0fdf4; }
+  .step-chip.done .num { background: var(--ok); color: #fff; }
+  .step-chip.active { color: var(--accent); border-color: #c7d2fe; background: var(--accent-soft); }
+  .step-chip.active .num { background: var(--accent); color: #fff; }
+  .step-sep { color: #c8cdd9; font-size: 12px; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow);
+  }
+  .card-soft {
+    background: var(--card-soft);
+    border: 1px solid #e3e6f6;
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  h2 { margin: 0 0 3px; font-size: 16px; font-weight: 650; letter-spacing: -0.015em; }
+  h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  .sub { color: var(--muted); margin: 0; font-size: 13.5px; }
+  .head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; flex-shrink: 0; }
+
+  /* Forms */
+  label.field-label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    margin: 0 0 5px;
+  }
+  textarea, input[type="text"], input[type="number"], input:not([type]), select {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: 13.5px;
+    color: var(--ink);
+    background: #fff;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  textarea:focus, input:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(85, 84, 236, 0.14);
+  }
+  textarea#text { min-height: 108px; resize: vertical; margin-top: 14px; }
+  .form-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  .form-col { flex: 1 1 200px; min-width: 160px; }
+  .form-col.fixed { flex: 0 0 auto; min-width: 0; }
+  .form-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 14px;
+  }
+  @media (max-width: 720px) { .form-grid-2 { grid-template-columns: 1fr; } }
+
+  /* Styled file picker */
+  .file-picker {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 39px;
+    padding: 7px 12px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: #fafbfe;
+    color: var(--ink-2);
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .file-picker:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .file-picker input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+  .file-picker svg { flex-shrink: 0; color: var(--accent); }
+  .file-picker .fp-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+  .file-picker.has-file { border-style: solid; border-color: #c7d2fe; background: var(--accent-soft); }
+  .file-picker.has-file .fp-text { color: var(--ink); font-weight: 500; }
+  .file-picker.compact { width: auto; min-height: 34px; padding: 5px 11px; max-width: 220px; }
+
+  /* Buttons */
+  button.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid transparent;
+    padding: 9px 16px;
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s, transform 0.05s;
+  }
+  button.btn:hover:not(:disabled) { background: var(--accent-hover); }
+  button.btn:active:not(:disabled) { transform: translateY(1px); }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.btn.ghost {
+    background: #fff;
+    color: var(--ink-2);
+    border-color: var(--line-strong);
+  }
+  button.btn.ghost:hover:not(:disabled) { background: #f8f9fc; border-color: #bfc5d6; color: var(--ink); }
+  button.btn.soft {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: #d6dbff;
+  }
+  button.btn.soft:hover:not(:disabled) { background: #e3e7ff; }
+  button.btn.ok { background: var(--ok); }
+  button.btn.ok:hover:not(:disabled) { background: #166534; }
+  button.btn.bad-ghost { background: #fff; color: var(--bad); border-color: #fecaca; }
+  button.btn.bad-ghost:hover:not(:disabled) { background: var(--bad-bg); }
+  button.btn.sm { padding: 6px 11px; font-size: 12.5px; border-radius: 8px; }
+
+  /* Brief summary */
+  .brief-message { font-size: 15px; font-weight: 500; color: var(--ink); margin: 10px 0 12px; line-height: 1.45; }
+  .badge-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 99px;
+    background: #f1f3f8;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .tag.accent { background: var(--accent-soft); color: var(--accent); }
+  .tag.approved { background: var(--ok-bg); color: var(--ok); }
+  .tag.rejected, .tag.error { background: var(--bad-bg); color: var(--bad); }
+  .tag.generating { background: var(--warn-bg); color: var(--warn); }
+  .tag.pending { background: var(--accent-soft); color: var(--accent); }
+  .tag.planned { background: #f1f3f8; color: var(--muted); }
+
+  /* Orchestration panel */
+  .toggle-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 12px;
+  }
+  .toggle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 99px;
+    border: 1px solid var(--line-strong);
+    background: #fff;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-2);
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+  .toggle-chip:hover { border-color: #bfc5d6; }
+  .toggle-chip input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .toggle-chip:has(input:checked) { border-color: #b7bffd; background: var(--accent-soft); color: var(--accent); }
+
+  details.pkg-drawer {
+    margin-top: 12px;
+    border-top: 1px solid #e6e8f6;
+    padding-top: 10px;
+  }
+  details.pkg-drawer summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  details.pkg-drawer summary::-webkit-details-marker { display: none; }
+  details.pkg-drawer summary::before { content: "▸"; color: var(--accent); transition: transform 0.15s; }
+  details.pkg-drawer[open] summary::before { transform: rotate(90deg); }
+  .run-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #e6e8f6;
+  }
+  pre#runLog {
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    max-height: 150px;
+    overflow: auto;
+  }
+  pre#runLog:empty { display: none; }
+
+  /* Shot grid: balanced 4-across on wide desktop, 2-across on tablet, 1 on mobile */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+    gap: 16px;
+    margin-top: 18px;
+  }
+  .shot {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .shot:hover { border-color: var(--line-strong); box-shadow: 0 4px 16px rgba(17, 24, 39, 0.05); }
+  .shot.is-approved { border-color: #bbf7d0; }
+  .shot .media {
+    height: 230px;
+    background: #10131a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .shot .media.empty {
+    background: linear-gradient(180deg, #f2f4fa 0%, #e9ecf5 100%);
+    color: var(--muted);
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .shot video { width: 100%; height: 100%; object-fit: contain; background: #0d1016; }
+  .shot .body {
+    padding: 12px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+  }
+  .shot-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .shot-id { font-weight: 700; font-size: 13.5px; letter-spacing: -0.01em; }
+  .shot-meta { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .shot textarea {
+    min-height: 76px;
+    max-height: 150px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    resize: none;
+    padding: 8px 10px;
+    overflow-y: auto;
+  }
+  .shot select { padding: 7px 10px; font-size: 12.5px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 2px; }
+
+  /* Reel exports */
+  .exports-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 16px;
+    margin-top: 18px;
+  }
+  .export-card {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+    background: var(--card-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .export-card video.reel {
+    width: 100%;
+    max-height: 360px;
+    border-radius: 10px;
+    background: #0d1016;
+  }
+  .export-links { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  a.link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+  }
+  a.link-btn:hover { background: #e0e5ff; }
+
+  /* Models tab */
+  .models-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 14px;
+  }
+  @media (max-width: 720px) { .models-grid { grid-template-columns: 1fr; } }
+  .model-box {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    background: var(--card-soft);
+  }
+  .model-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .model-box-head label { margin: 0; font-size: 13px; font-weight: 650; color: var(--ink); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 7px; min-height: 18px; line-height: 1.4; }
+  .err-box {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--bad-bg);
+    color: var(--bad);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .err-box button {
+    background: #fff;
+    border: 1px solid #fca5a5;
+    color: var(--bad);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .cost-input-wrap {
+    display: inline-flex;
+    align-items: center;
+    position: relative;
+    width: 150px;
+  }
+  .cost-input-wrap span {
+    position: absolute;
+    left: 11px;
+    color: var(--muted);
+    font-size: 13.5px;
+    font-weight: 600;
+    pointer-events: none;
+  }
+  .cost-input-wrap input { padding-left: 24px; }
+  .engine-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .engine-item {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .engine-item .name { font-size: 13px; font-weight: 600; }
+  .engine-item .ver { font-size: 11.5px; color: var(--muted); }
+
+  /* Vault tab */
+  .char-card {
+    display: flex;
+    gap: 14px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+    align-items: center;
+  }
+  .char-card:first-child { border-top: 0; padding-top: 4px; }
+  .char-card img {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    object-fit: cover;
+    background: #f1f3f8;
+    border: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+  .empty-state {
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--muted);
+    border: 1px dashed var(--line-strong);
+    border-radius: 12px;
+    background: var(--card-soft);
+  }
+  .empty-state svg { color: #9ca3af; margin-bottom: 6px; }
+  .empty-state b { display: block; color: var(--ink-2); font-size: 14px; margin-bottom: 2px; }
+  .empty-state p { margin: 0; font-size: 13px; }
+
+  .err { color: var(--bad); font-size: 13px; margin-top: 8px; }
+  .err:empty { display: none; }
+  .ok-msg { color: var(--ok); font-size: 12.5px; font-weight: 500; }
+  .muted { color: var(--muted); }
+  .hidden { display: none !important; }
+  code.inline {
+    background: #f1f3f8;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--ink-2);
+  }
 </style>
 </head>
 <body>
 <header>
-  <div class="logo">video<b>me</b></div>
-  <nav>
+  <div class="logo">
+    <span class="logo-mark" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 2.5L13.5 8L4 13.5V2.5Z" fill="white"/></svg>
+    </span>
+    <span>video<b>me</b></span>
+  </div>
+  <nav aria-label="Main navigation">
     <button data-tab="create" class="on">Create</button>
     <button data-tab="models">Models</button>
     <button data-tab="vault">Characters</button>
   </nav>
   <div class="spacer"></div>
-  <span class="pill" id="keyPill"></span>
-  <span class="pill" id="costPill">$0.00</span>
+  <div class="header-pills">
+    <span class="pill" id="keyPill"><span class="dot"></span>Checking…</span>
+    <span class="pill cost-pill" id="costPill" title="Total spend vs project cost limit">
+      <span id="costText">$0.00</span>
+      <span class="mini-bar"><i id="costBar" style="width:0%"></i></span>
+    </span>
+  </div>
 </header>
+
 <main>
-
-<section id="tab-create">
-  <div class="card">
-    <h2>1 · Your content</h2>
-    <p class="sub">Paste an article, post or kids-book brief. Add images to animate or use as anchors.</p>
-    <textarea id="text" placeholder="Mina the orange fox loves baking…"></textarea>
-    <div class="row">
-      <div><label>Style</label><select id="style"><option value="">Auto</option></select></div>
-      <div><label>Images (optional)</label><input type="file" id="images" multiple accept="image/*"></div>
-      <div style="flex:0"><button class="btn" id="planBtn">Plan shots</button></div>
+  <!-- CREATE TAB -->
+  <section id="tab-create">
+    <div class="stepper" id="stepper" aria-label="Pipeline progress">
+      <span class="step-chip active" id="st-1"><span class="num">1</span>Content</span>
+      <span class="step-sep">›</span>
+      <span class="step-chip" id="st-2"><span class="num">2</span>Brief</span>
+      <span class="step-sep">›</span>
+      <span class="step-chip" id="st-3"><span class="num">3</span>Generate &amp; review</span>
+      <span class="step-sep">›</span>
+      <span class="step-chip" id="st-4"><span class="num">4</span>Export</span>
     </div>
-    <div class="err" id="planErr"></div>
-  </div>
 
-  <div class="card hidden" id="briefCard">
-    <h2>2 · Brief</h2>
-    <p id="briefMsg" class="sub"></p>
-  </div>
-
-  <div class="card hidden" id="boardCard">
-    <div class="row" style="align-items:center">
-      <div style="min-width:260px"><h2>3 · Shot board</h2><p class="sub" style="margin:0">Edit prompt or model, generate, then approve or reject. Approved shots chain into the next one.</p></div>
-      <div style="flex:0 0 auto;min-width:0;display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn ghost" id="genAll">Generate all pending</button>
-        <button class="btn ghost" id="archiveBtn">New project</button>
+    <div class="card">
+      <h2>1 · Your content</h2>
+      <p class="sub">Paste an article, post, or kids-book brief. Attach images to animate or reuse as character anchors.</p>
+      <textarea id="text" placeholder="Example: Mina the orange fox loves baking. She mixes dough in her sunny kitchen, pulls a golden loaf from the oven, and shares it with her friends."></textarea>
+      <div class="form-row">
+        <div class="form-col" style="max-width: 220px;">
+          <label class="field-label" for="style">Style preset</label>
+          <select id="style"><option value="">Auto-detect</option></select>
+        </div>
+        <div class="form-col">
+          <label class="field-label">Reference images (optional)</label>
+          <label class="file-picker" id="fpImages">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span class="fp-text">Choose images…</span>
+            <input type="file" id="images" multiple accept="image/*">
+          </label>
+        </div>
+        <div class="form-col fixed">
+          <button class="btn" id="planBtn">Plan shots</button>
+        </div>
       </div>
+      <div class="err" id="planErr"></div>
     </div>
-    <div class="card" style="margin:16px 0 0;background:#fafbff">
-      <h2>Run everything</h2>
-      <p class="sub">Generates every shot in order, then exports the reel. Stops at your cost limit.</p>
-      <div class="row">
-        <label style="margin:0"><input type="checkbox" id="oAuto" style="width:auto"> Auto-approve (hands-off)</label>
-        <label style="margin:0"><input type="checkbox" id="oFade" style="width:auto"> Crossfade</label>
-        <label style="margin:0"><input type="checkbox" id="oVoice" style="width:auto"> Voiceover</label>
-        <label style="margin:0"><input type="checkbox" id="oLong" style="width:auto"> Longer cut</label>
-        <label style="margin:0">Music <input type="file" id="oMusic" accept="audio/*"></label>
+
+    <div class="card hidden" id="briefCard">
+      <div class="card-head">
+        <div>
+          <h2>2 · Content brief</h2>
+          <p class="sub">Generated by your LLM from the input above.</p>
+        </div>
+        <div class="badge-row" id="briefBadges"></div>
       </div>
-      <p style="margin:12px 0 0;display:flex;gap:8px;align-items:center">
-        <button class="btn" id="runBtn">Run everything</button>
-        <button class="btn ghost" id="stopBtn">Stop</button>
-        <button class="btn ghost" id="exportBtn">Export approved only</button>
-        <span class="pill" id="runState">idle</span>
-      </p>
-      <pre id="runLog" class="muted" style="font-size:12px;white-space:pre-wrap;margin:10px 0 0;max-height:160px;overflow:auto"></pre>
+      <p class="brief-message" id="briefMsg"></p>
     </div>
-    <div class="grid" id="board" style="margin-top:16px"></div>
-    <div class="err" id="exportErr"></div>
-    <div id="reel" style="margin-top:16px"></div>
-  </div>
-</section>
 
-<section id="tab-models" class="hidden">
-  <div class="card">
-    <h2>Pick your models</h2>
-    <p class="sub">Live list from OpenRouter. Changes apply to the next plan and generation. Per-shot models can still be changed on the shot board.</p>
-    <div class="models" id="modelPickers"></div>
-  </div>
-  <div class="card"><h2>Cost limit</h2>
-    <p class="sub">Hard stop per project, in USD.</p>
-    <div class="row"><input type="number" id="maxCost" step="1" min="0"><button class="btn" id="saveCost" style="flex:0">Save</button></div>
-  </div>
-</section>
+    <div class="card hidden" id="boardCard">
+      <div class="card-head">
+        <div>
+          <h2>3 · Shot board</h2>
+          <p class="sub">Edit prompts or switch OpenRouter models per shot. Approved shots chain their last frame into the next shot.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost sm" id="genAll">Generate pending</button>
+          <button class="btn ghost sm" id="archiveBtn">New project</button>
+        </div>
+      </div>
 
-<section id="tab-vault" class="hidden">
-  <div class="card">
-    <h2>Add a character or anchor</h2>
-    <p class="sub">Reference images keep characters consistent across shots.</p>
-    <div class="row">
-      <div><label>Name</label><input id="cName"></div>
-      <div><label>Type</label><select id="cKind"><option value="character">Character</option><option value="anchor">Anchor / setting</option></select></div>
-      <div><label>Images</label><input type="file" id="cImages" multiple accept="image/*"></div>
+      <div class="card-soft" style="margin-top: 16px;">
+        <div class="card-head" style="align-items: center;">
+          <div>
+            <h3>Orchestration &amp; export</h3>
+            <p class="sub">Run all shots in sequence, pause for approval (or auto-approve), and package with FFmpeg or HyperFrames.</p>
+          </div>
+          <span class="pill" id="runState"><span class="dot"></span>idle</span>
+        </div>
+
+        <div class="toggle-row">
+          <label class="toggle-chip"><input type="checkbox" id="oAuto"> Auto-approve</label>
+          <label class="toggle-chip"><input type="checkbox" id="oFade"> Crossfade</label>
+          <label class="toggle-chip"><input type="checkbox" id="oVoice"> Voiceover</label>
+          <label class="toggle-chip"><input type="checkbox" id="oLong"> Longer cut</label>
+          <label class="file-picker compact" id="fpMusic" title="Optional local background music file">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span class="fp-text">Add music…</span>
+            <input type="file" id="oMusic" accept="audio/*">
+          </label>
+        </div>
+
+        <details class="pkg-drawer" id="hfDrawer">
+          <summary>HyperFrames packaging options (animated title, captions &amp; outro)</summary>
+          <div class="form-grid-2" style="margin-top: 10px;">
+            <div>
+              <label class="field-label" for="hfTitle">Intro hook title</label>
+              <input type="text" id="hfTitle" placeholder="Auto-uses your brief main message">
+            </div>
+            <div>
+              <label class="field-label" for="hfOutro">Outro / call to action</label>
+              <input type="text" id="hfOutro" placeholder="e.g., Follow for more stories">
+            </div>
+          </div>
+          <div class="toggle-row" style="margin-top: 10px;">
+            <label class="toggle-chip"><input type="checkbox" id="hfCaptions" checked> Show beat captions</label>
+            <div style="display: inline-flex; align-items: center; gap: 6px; margin-left: 6px;">
+              <label class="field-label" for="hfTheme" style="margin:0;">Theme</label>
+              <select id="hfTheme" style="width: auto; padding: 5px 10px; font-size: 12.5px;">
+                <option value="clean">Clean</option>
+                <option value="playful">Playful</option>
+                <option value="bold">Bold</option>
+              </select>
+            </div>
+            <label class="toggle-chip"><input type="checkbox" id="hfRender"> Render MP4 via CLI (if installed)</label>
+          </div>
+        </details>
+
+        <div class="run-actions">
+          <button class="btn" id="runBtn">Run everything</button>
+          <button class="btn ghost" id="stopBtn" disabled>Stop</button>
+          <button class="btn ghost" id="exportBtn">Export FFmpeg</button>
+          <button class="btn soft" id="exportHfBtn">Export HyperFrames</button>
+          <span class="muted" id="hfHint" style="font-size: 12px; margin-left: auto;"></span>
+        </div>
+        <pre id="runLog"></pre>
+      </div>
+
+      <div class="grid" id="board"></div>
+      <div class="err" id="exportErr"></div>
+      <div class="exports-grid hidden" id="exportsWrap"></div>
     </div>
-    <label>Style notes</label><input id="cNotes" placeholder="orange fox, green scarf">
-    <p><button class="btn" id="cAdd">Add</button> <span class="err" id="cErr"></span></p>
-  </div>
-  <div class="card"><h2>Vault</h2><div id="chars" class="muted">Nothing yet.</div></div>
-</section>
+  </section>
 
+  <!-- MODELS TAB -->
+  <section id="tab-models" class="hidden">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Pick your OpenRouter models</h2>
+          <p class="sub">Loaded live from OpenRouter and saved to <code class="inline">config/user_overrides.json</code>. You can still override video models per shot.</p>
+        </div>
+        <button class="btn ghost sm" id="refreshModelsBtn">Refresh lists</button>
+      </div>
+      <div class="models-grid" id="modelPickers"></div>
+    </div>
+
+    <div class="card">
+      <h2>Project cost limit</h2>
+      <p class="sub">Orchestration stops before starting a new shot once spend reaches this limit (USD).</p>
+      <div class="form-row" style="align-items: center;">
+        <div class="cost-input-wrap">
+          <span>$</span>
+          <input type="number" id="maxCost" step="1" min="0">
+        </div>
+        <button class="btn" id="saveCost">Save limit</button>
+        <span class="ok-msg" id="costSavedMsg"></span>
+      </div>
+      <div class="hint" id="costMeta"></div>
+    </div>
+
+    <div class="card">
+      <h2>Local rendering engines</h2>
+      <p class="sub">FFmpeg is used by default. HyperFrames is optional for animated titles, captions, and editable HTML compositions.</p>
+      <div class="engine-grid" id="engineGrid"></div>
+    </div>
+  </section>
+
+  <!-- CHARACTERS TAB -->
+  <section id="tab-vault" class="hidden">
+    <div class="card">
+      <h2>Add a character or anchor</h2>
+      <p class="sub">Register reference images so characters and locations stay visually consistent across shots.</p>
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label" for="cName">Name</label>
+          <input type="text" id="cName" placeholder="e.g., Mina">
+        </div>
+        <div>
+          <label class="field-label" for="cKind">Type</label>
+          <select id="cKind">
+            <option value="character">Character</option>
+            <option value="anchor">Anchor / setting</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-col">
+          <label class="field-label">Reference images</label>
+          <label class="file-picker" id="fpCharImages">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span class="fp-text">Choose reference images…</span>
+            <input type="file" id="cImages" multiple accept="image/*">
+          </label>
+        </div>
+        <div class="form-col" style="flex: 1.4 1 260px;">
+          <label class="field-label" for="cNotes">Style notes</label>
+          <input type="text" id="cNotes" placeholder="orange fox, green scarf, storybook watercolor">
+        </div>
+        <div class="form-col fixed">
+          <button class="btn" id="cAdd">Add to vault</button>
+        </div>
+      </div>
+      <div class="err" id="cErr"></div>
+    </div>
+
+    <div class="card">
+      <h2>Vault</h2>
+      <div id="chars" style="margin-top: 12px;"></div>
+    </div>
+  </section>
 </main>
+
 <script>
 const $ = s => document.querySelector(s);
 const api = async (url, opts = {}) => {
   const r = await fetch(url, opts);
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.detail || r.statusText);
+  if (!r.ok) throw new Error(j.detail || r.statusText || `HTTP ${r.status}`);
   return j;
 };
-const jpost = (url, body) => api(url, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body || {}) });
+const jpost = (url, body) => api(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body || {})
+});
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const prettyLabel = s => String(s || "").replace(/_/g, " ").replace(/^\w/, c => c.toUpperCase());
 
-// tabs
+// File picker labels
+function bindFilePicker(inputId, wrapId, fallback) {
+  const input = $(inputId), wrap = $(wrapId), text = wrap.querySelector(".fp-text");
+  const update = () => {
+    const files = [...input.files];
+    if (!files.length) {
+      text.textContent = fallback;
+      wrap.classList.remove("has-file");
+    } else if (files.length === 1) {
+      text.textContent = files[0].name;
+      wrap.classList.add("has-file");
+    } else {
+      text.textContent = `${files.length} files selected`;
+      wrap.classList.add("has-file");
+    }
+  };
+  input.addEventListener("change", update);
+  return update;
+}
+const resetImgPicker = bindFilePicker("#images", "#fpImages", "Choose images…");
+bindFilePicker("#oMusic", "#fpMusic", "Add music…");
+const resetCharPicker = bindFilePicker("#cImages", "#fpCharImages", "Choose reference images…");
+
+// Tabs
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["create","models","vault"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
-  if (b.dataset.tab === "models") loadModels();
+  ["create", "models", "vault"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  if (b.dataset.tab === "models") { loadModels(); loadEngines(); }
   if (b.dataset.tab === "vault") loadChars();
 });
 
-let settings = {}, videoModels = [];
+let settings = {}, videoModels = [], engineStatus = null;
+
 async function init() {
-  settings = await api("/api/settings");
-  $("#keyPill").textContent = settings.api_key_set ? "API key set" : "No API key";
-  $("#keyPill").style.color = settings.api_key_set ? "var(--ok)" : "var(--bad)";
-  settings.style_presets.forEach(p => $("#style").insertAdjacentHTML("beforeend", `<option>${p}</option>`));
-  $("#maxCost").value = settings.cost.max_per_project_usd ?? "";
+  try {
+    settings = await api("/api/settings");
+    $("#keyPill").innerHTML = settings.api_key_set
+      ? `<span class="dot ok"></span>API key set`
+      : `<span class="dot bad"></span>No API key`;
+    settings.style_presets.forEach(p => {
+      $("#style").insertAdjacentHTML("beforeend", `<option value="${esc(p)}">${esc(prettyLabel(p))}</option>`);
+    });
+    $("#maxCost").value = settings.cost.max_per_project_usd ?? "";
+    const warn = settings.cost.warn_per_project_usd;
+    if (warn != null) {
+      $("#costMeta").textContent = `Soft warning at $${Number(warn).toFixed(2)} per project (per-shot hard cap: $${Number(settings.cost.max_per_shot_usd ?? 2).toFixed(2)}).`;
+    }
+  } catch (e) {
+    $("#keyPill").innerHTML = `<span class="dot bad"></span>Offline`;
+  }
   api("/api/models/video").then(m => videoModels = m).catch(() => {});
+  loadEngines();
   refreshCost();
-  const plan = await api("/api/plan");
-  if (plan.shots.length) showPlan(plan);
+  const plan = await api("/api/plan").catch(() => ({ shots: [] }));
+  if (plan.shots?.length) showPlan(plan);
+  await refreshExports();
   setInterval(tick, 3000);
-}
-async function refreshCost() {
-  const c = await api("/api/cost");
-  $("#costPill").textContent = `$${c.total_usd.toFixed(2)}` + (c.limit_usd ? ` / $${c.limit_usd}` : "");
+  setInterval(pollRun, 2500);
 }
 
-// create
+async function refreshCost() {
+  const c = await api("/api/cost").catch(() => null);
+  if (!c) return;
+  const limit = Number(c.limit_usd || 0);
+  $("#costText").textContent = `$${c.total_usd.toFixed(2)}` + (limit ? ` / $${limit.toFixed(0)}` : "");
+  const pct = limit ? Math.min(100, Math.round((c.total_usd / limit) * 100)) : 0;
+  $("#costBar").style.width = pct + "%";
+  $("#costBar").style.background = pct >= 90 ? "var(--bad)" : pct >= 65 ? "var(--warn)" : "var(--accent)";
+}
+
+function updateStepper(shots) {
+  const hasBrief = !$("#briefCard").classList.contains("hidden");
+  const hasShots = shots && shots.length > 0;
+  const allApproved = hasShots && shots.every(s => s.status === "approved");
+  const hasExport = !$("#exportsWrap").classList.contains("hidden");
+  const set = (id, cls) => { $(id).className = "step-chip" + (cls ? " " + cls : ""); };
+  set("#st-1", hasBrief ? "done" : "active");
+  set("#st-2", hasBrief ? "done" : "");
+  set("#st-3", allApproved ? "done" : hasShots ? "active" : "");
+  set("#st-4", hasExport ? "done" : allApproved ? "active" : "");
+}
+
+// Create & plan
 $("#planBtn").onclick = async () => {
-  const text = $("#text").value.trim(); if (!text) return;
-  const fd = new FormData(); fd.append("text", text); fd.append("style", $("#style").value);
+  const text = $("#text").value.trim();
+  if (!text) { $("#planErr").textContent = "Please enter some content or a brief first."; return; }
+  const fd = new FormData();
+  fd.append("text", text);
+  fd.append("style", $("#style").value);
   [...$("#images").files].forEach(f => fd.append("images", f));
-  $("#planBtn").disabled = true; $("#planBtn").textContent = "Planning…"; $("#planErr").textContent = "";
-  try { showPlan(await api("/api/plan", { method: "POST", body: fd })); }
-  catch (e) { $("#planErr").textContent = e.message; }
-  $("#planBtn").disabled = false; $("#planBtn").textContent = "Plan shots";
+  $("#planBtn").disabled = true;
+  $("#planBtn").textContent = "Planning…";
+  $("#planErr").textContent = "";
+  try {
+    showPlan(await api("/api/plan", { method: "POST", body: fd }));
+    $("#images").value = ""; resetImgPicker();
+  } catch (e) {
+    $("#planErr").textContent = e.message;
+  }
+  $("#planBtn").disabled = false;
+  $("#planBtn").textContent = "Plan shots";
 };
+
 function showPlan(plan) {
   if (plan.brief) {
     $("#briefCard").classList.remove("hidden");
-    $("#briefMsg").innerHTML = `<b>${esc(plan.brief.main_message || "")}</b> · ${plan.shots.filter(s=>s.kind==="video").length} shots · style: ${esc(plan.brief.style || plan.brief.suggested_style || "auto")}`;
+    const vidCount = (plan.shots || []).filter(s => s.kind === "video").length;
+    const style = plan.brief.style || plan.brief.suggested_style || "auto";
+    const dur = plan.brief.target_duration_seconds;
+    $("#briefMsg").textContent = plan.brief.main_message || "";
+    $("#briefBadges").innerHTML = [
+      `<span class="tag accent">${vidCount} shot${vidCount === 1 ? "" : "s"}</span>`,
+      `<span class="tag">${esc(prettyLabel(style))}</span>`,
+      dur ? `<span class="tag">~${esc(dur)}s target</span>` : ""
+    ].filter(Boolean).join("");
   }
-  $("#boardCard").classList.remove("hidden"); tick(true);
+  $("#boardCard").classList.remove("hidden");
+  tick(true);
 }
 
+// Shot board
 let editing = false;
 async function tick(force) {
   if (editing && force !== true) return;
-  let shots; try { shots = await api("/api/shots"); } catch { return; }
+  let shots;
+  try { shots = await api("/api/shots"); } catch { return; }
   const html = shots.map(s => `
-    <div class="shot" data-id="${s.shot_id}">
-      <div class="media">${s.clip_url ? `<video src="${s.clip_url}?t=${s.cost_usd}" controls loop muted playsinline></video>` : (s.status === "generating" ? "Generating…" : "Not generated")}</div>
+    <article class="shot ${s.status === "approved" ? "is-approved" : ""}" data-id="${esc(s.shot_id)}">
+      <div class="media ${s.clip_url ? "" : "empty"}">
+        ${s.clip_url
+          ? `<video src="${esc(s.clip_url)}?t=${encodeURIComponent(s.cost_usd ?? "")}" controls loop muted playsinline></video>`
+          : s.status === "generating"
+            ? `<span class="dot warn"></span><span>Generating clip…</span>`
+            : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3V9z"/></svg><span>Not generated yet</span>`
+        }
+      </div>
       <div class="body">
-        <div style="display:flex;justify-content:space-between"><b>${s.shot_id}</b><span class="tag ${s.status}">${s.status}</span></div>
-        <textarea data-f="prompt">${esc(s.prompt)}</textarea>
-        <select data-f="model">${modelOptions(s.model)}</select>
-        ${s.cost_usd != null ? `<div class="hint">Cost $${Number(s.cost_usd).toFixed(3)}</div>` : ""}
+        <div class="shot-top">
+          <span class="shot-id">${esc(s.shot_id)}</span>
+          <span class="tag ${esc(s.status)}">${esc(s.status)}</span>
+        </div>
+        <textarea data-f="prompt" aria-label="Prompt for ${esc(s.shot_id)}">${esc(s.prompt)}</textarea>
+        <select data-f="model" aria-label="Model for ${esc(s.shot_id)}">${modelOptions(s.model)}</select>
+        <div class="shot-meta">
+          <span>${s.duration ? esc(s.duration) + "s · " : ""}${esc(s.aspect_ratio || "9:16")}</span>
+          <span>${s.cost_usd != null ? "$" + Number(s.cost_usd).toFixed(3) : "—"}</span>
+        </div>
         ${s.error ? `<div class="err">${esc(s.error)}</div>` : ""}
         <div class="actions">
-          <button class="btn sm" data-a="gen" ${s.status==="generating"?"disabled":""}>${s.clip_url ? "Regenerate" : "Generate"}</button>
+          <button class="btn sm" data-a="gen" ${s.status === "generating" ? "disabled" : ""}>${s.clip_url ? "Regenerate" : "Generate"}</button>
           ${s.status === "pending" || s.status === "rejected" ? `<button class="btn sm ok" data-a="approve">Approve</button>` : ""}
-          ${s.status === "pending" || s.status === "approved" ? `<button class="btn sm ghost" data-a="reject">Reject</button>` : ""}
+          ${s.status === "pending" || s.status === "approved" ? `<button class="btn sm bad-ghost" data-a="reject">Reject</button>` : ""}
         </div>
       </div>
-    </div>`).join("");
-  if ($("#board").dataset.sig !== html) { $("#board").innerHTML = html; $("#board").dataset.sig = html; }
-  window._shots = shots; refreshCost();
+    </article>`).join("");
+  if ($("#board").dataset.sig !== html) {
+    $("#board").innerHTML = html;
+    $("#board").dataset.sig = html;
+  }
+  window._shots = shots;
+  updateStepper(shots);
+  refreshCost();
 }
+
 function modelOptions(cur) {
-  const ids = videoModels.map(m => m.id); if (!ids.includes(cur)) ids.unshift(cur);
-  return ids.map(id => `<option ${id===cur?"selected":""}>${esc(id)}</option>`).join("");
+  const ids = videoModels.map(m => m.id);
+  if (cur && !ids.includes(cur)) ids.unshift(cur);
+  return ids.map(id => `<option ${id === cur ? "selected" : ""}>${esc(id)}</option>`).join("");
 }
+
 $("#board").addEventListener("focusin", () => editing = true);
-$("#board").addEventListener("focusout", () => setTimeout(() => editing = document.activeElement?.closest("#board") && ["TEXTAREA","SELECT"].includes(document.activeElement.tagName), 100));
+$("#board").addEventListener("focusout", () => setTimeout(() => {
+  editing = !!(document.activeElement?.closest("#board") && ["TEXTAREA", "SELECT"].includes(document.activeElement.tagName));
+}, 120));
 $("#board").addEventListener("change", async e => {
-  const card = e.target.closest(".shot"); if (!card) return;
-  await api(`/api/plan/shots/${card.dataset.id}`, { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ [e.target.dataset.f]: e.target.value }) });
+  const card = e.target.closest(".shot");
+  if (!card || !e.target.dataset.f) return;
+  await api(`/api/plan/shots/${card.dataset.id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ [e.target.dataset.f]: e.target.value })
+  }).catch(err => alert(err.message));
 });
 async function generate(id, regen) {
   const card = document.querySelector(`.shot[data-id="${id}"]`);
@@ -223,97 +1064,315 @@ async function generate(id, regen) {
   await jpost(`/api/shots/${id}/generate`, { prompt, regenerate: regen });
 }
 $("#board").addEventListener("click", async e => {
-  const b = e.target.closest("button"); if (!b) return;
-  const id = b.closest(".shot").dataset.id, shot = window._shots.find(s => s.shot_id === id);
+  const b = e.target.closest("button");
+  if (!b) return;
+  const id = b.closest(".shot").dataset.id;
+  const shot = (window._shots || []).find(s => s.shot_id === id);
   editing = false;
   try {
-    if (b.dataset.a === "gen") await generate(id, !!shot.clip_url);
+    if (b.dataset.a === "gen") await generate(id, !!shot?.clip_url);
     if (b.dataset.a === "approve") await jpost(`/api/shots/${id}/approve`);
     if (b.dataset.a === "reject") await jpost(`/api/shots/${id}/reject`);
-  } catch (err) { alert(err.message); }
+  } catch (err) {
+    alert(err.message);
+  }
   tick(true);
 });
 $("#genAll").onclick = async () => {
-  for (const s of window._shots.filter(s => s.status === "planned")) { try { await generate(s.shot_id, false); } catch (e) { alert(e.message); break; } }
+  for (const s of (window._shots || []).filter(x => x.status === "planned")) {
+    try { await generate(s.shot_id, false); } catch (e) { alert(e.message); break; }
+  }
   tick(true);
 };
-$("#exportBtn").onclick = async () => {
-  $("#exportErr").textContent = ""; $("#exportBtn").disabled = true;
-  try {
-    const r = await jpost("/api/export", await exportOpts());
-    const name = r.reel_path.split("/exports/").pop();
-    $("#reel").innerHTML = `<h2>Your reel</h2><video class="reel" src="/files/exports/${name}?t=${Date.now()}" controls></video>`;
-  } catch (e) { $("#exportErr").textContent = e.message; }
-  $("#exportBtn").disabled = false; refreshCost();
-};
 
-// models
-function priceLabel(m) {
-  const p = m.pricing || {}; const v = p.prompt ?? p.request; const n = Number(v);
-  return v != null && !isNaN(n) && n > 0 ? ` · $${n < 0.001 ? (n * 1e6).toFixed(2) + "/M tok" : n.toFixed(3)}` : "";
-}
-const KINDS = [["llm","Brief & planning (LLM)"],["image","Character views (image)"],["video","Video"],["tts","Voiceover (TTS)"]];
-async function loadModels() {
-  const wrap = $("#modelPickers"); if (wrap.dataset.ready) return; wrap.dataset.ready = 1;
-  for (const [kind, title] of KINDS) {
-    wrap.insertAdjacentHTML("beforeend", `<div><label>${title}</label><input list="dl-${kind}" id="m-${kind}" value="${esc(settings.models[kind] || "")}" placeholder="Loading…"><datalist id="dl-${kind}"></datalist><div class="hint" id="h-${kind}"></div></div>`);
-    api(`/api/models/${kind}`).then(list => {
-      $(`#dl-${kind}`).innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}${priceLabel(m)}</option>`).join("");
-      const input = $(`#m-${kind}`), hint = $(`#h-${kind}`);
-      const show = () => { const m = list.find(x => x.id === input.value); hint.textContent = m ? `${m.description}` : ""; };
-      input.placeholder = `${list.length} models`; input.onfocus = () => { input.dataset.prev = input.value; input.value = ""; };
-      input.onblur = () => { if (!input.value) input.value = input.dataset.prev; };
-      input.onchange = async () => { if (!list.find(x => x.id === input.value)) { hint.textContent = "Pick a model from the list"; return; }
-        settings = await api("/api/settings", { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ models: { [kind]: input.value } }) }); show(); hint.textContent = "Saved · " + hint.textContent; };
-      show();
-    }).catch(e => { $(`#h-${kind}`).textContent = e.message; });
-  }
-}
-$("#saveCost").onclick = async () => {
-  await api("/api/settings", { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ cost: { max_per_project_usd: Number($("#maxCost").value) } }) }); refreshCost();
-};
-
-// vault
-async function loadChars() {
-  const list = await api("/api/characters");
-  $("#chars").innerHTML = list.length ? list.map(c => `<div class="char"><img src="${c.images?.[0] ? "/files/" + String(c.images[0]).replace(/^.*?(characters\/)/, "$1") : ""}" onerror="this.style.visibility='hidden'"><div><b>${esc(c.name)}</b> <span class="tag">${esc(c.kind)}</span><div class="muted">${esc(c.style_notes || "")}</div></div>${c.kind === "character" ? `<button class="btn sm ghost" style="margin-left:auto" onclick="fillViews('${esc(c.name)}',this)">Generate missing views</button>` : ""}</div>`).join("") : "Nothing yet.";
-}
-async function fillViews(name, b) {
-  b.disabled = true; b.textContent = "Generating…";
-  try { await jpost(`/api/characters/${encodeURIComponent(name)}/fill-views`); loadChars(); } catch (e) { alert(e.message); b.disabled = false; b.textContent = "Generate missing views"; }
-}
-$("#cAdd").onclick = async () => {
-  const fd = new FormData(); fd.append("name", $("#cName").value); fd.append("kind", $("#cKind").value); fd.append("style_notes", $("#cNotes").value);
-  [...$("#cImages").files].forEach(f => fd.append("images", f)); $("#cErr").textContent = "";
-  try { await api("/api/characters", { method: "POST", body: fd }); $("#cName").value = ""; loadChars(); } catch (e) { $("#cErr").textContent = e.message; }
-};
-
-// orchestrator
+// Exports & orchestration
 async function exportOpts() {
-  const o = { auto_approve: $("#oAuto").checked, crossfade: $("#oFade").checked, voiceover: $("#oVoice").checked, long: $("#oLong").checked };
+  const o = {
+    auto_approve: $("#oAuto").checked,
+    crossfade: $("#oFade").checked,
+    voiceover: $("#oVoice").checked,
+    long: $("#oLong").checked,
+    hyperframes_title: $("#hfTitle").value.trim() || undefined,
+    hyperframes_outro: $("#hfOutro").value.trim() || undefined,
+    hyperframes_captions: $("#hfCaptions").checked,
+    hyperframes_theme: $("#hfTheme").value,
+    hyperframes_render: $("#hfRender").checked,
+  };
   const f = $("#oMusic").files[0];
-  if (f) { const fd = new FormData(); fd.append("file", f); o.music_path = (await api("/api/music", { method: "POST", body: fd })).music_path; }
+  if (f) {
+    const fd = new FormData();
+    fd.append("file", f);
+    o.music_path = (await api("/api/music", { method: "POST", body: fd })).music_path;
+  }
   return o;
 }
-$("#runBtn").onclick = async () => { try { await jpost("/api/run", await exportOpts()); } catch (e) { alert(e.message); } pollRun(); };
+
+$("#exportBtn").onclick = async () => {
+  $("#exportErr").textContent = "";
+  $("#exportBtn").disabled = true;
+  $("#exportBtn").textContent = "Exporting…";
+  try {
+    await jpost("/api/export", await exportOpts());
+    await refreshExports();
+  } catch (e) {
+    $("#exportErr").textContent = e.message;
+  }
+  $("#exportBtn").disabled = false;
+  $("#exportBtn").textContent = "Export FFmpeg";
+  refreshCost();
+};
+
+$("#exportHfBtn").onclick = async () => {
+  $("#exportErr").textContent = "";
+  $("#exportHfBtn").disabled = true;
+  $("#exportHfBtn").textContent = "Building…";
+  try {
+    const res = await jpost("/api/export/hyperframes", await exportOpts());
+    if (res.render_error) {
+      $("#exportErr").textContent = `Composition built, but CLI render did not finish: ${res.render_error}`;
+    }
+    await refreshExports();
+  } catch (e) {
+    $("#exportErr").textContent = e.message;
+  }
+  $("#exportHfBtn").disabled = false;
+  $("#exportHfBtn").textContent = "Export HyperFrames";
+};
+
+async function refreshExports() {
+  const data = await api("/api/export/status").catch(() => null);
+  const wrap = $("#exportsWrap");
+  if (!data) return;
+  const cards = [];
+  if (data.ffmpeg_reel_url) {
+    cards.push(`
+      <div class="export-card">
+        <div class="shot-top"><h3>FFmpeg reel</h3><span class="tag approved">MP4 ready</span></div>
+        <video class="reel" src="${esc(data.ffmpeg_reel_url)}?t=${Date.now()}" controls></video>
+        <div class="export-links">
+          <a class="link-btn" href="${esc(data.ffmpeg_reel_url)}" download>Download MP4</a>
+          <span class="muted" style="font-size:12px;">exports/reel.mp4</span>
+        </div>
+      </div>`);
+  }
+  if (data.hyperframes_html_url) {
+    cards.push(`
+      <div class="export-card">
+        <div class="shot-top">
+          <h3>HyperFrames package</h3>
+          <span class="tag ${data.hyperframes_reel_url ? "approved" : "accent"}">${data.hyperframes_reel_url ? "MP4 rendered" : "HTML ready"}</span>
+        </div>
+        ${data.hyperframes_reel_url
+          ? `<video class="reel" src="${esc(data.hyperframes_reel_url)}?t=${Date.now()}" controls></video>`
+          : `<p class="sub">Editable 9:16 HTML composition with animated title, captions, and outro is staged in <code class="inline">exports/hyperframes/</code>.</p>`
+        }
+        <div class="export-links">
+          <a class="link-btn" href="${esc(data.hyperframes_html_url)}" target="_blank" rel="noopener">Preview HTML</a>
+          ${data.hyperframes_reel_url ? `<a class="link-btn" href="${esc(data.hyperframes_reel_url)}" download>Download MP4</a>` : ""}
+        </div>
+        <div class="muted" style="font-size:11.5px;">CLI: <code class="inline">npx hyperframes render exports/hyperframes -o exports/reel_hyperframes.mp4</code></div>
+      </div>`);
+  }
+  if (cards.length) {
+    wrap.classList.remove("hidden");
+    wrap.innerHTML = cards.join("");
+  } else {
+    wrap.classList.add("hidden");
+    wrap.innerHTML = "";
+  }
+  updateStepper(window._shots || []);
+}
+
+$("#runBtn").onclick = async () => {
+  try { await jpost("/api/run", await exportOpts()); } catch (e) { alert(e.message); }
+  pollRun();
+};
 $("#stopBtn").onclick = () => jpost("/api/run/stop").then(pollRun);
 $("#archiveBtn").onclick = async () => {
   if (!confirm("Archive the current project (shots, brief, exports) and start fresh? Files are moved to projects/, not deleted.")) return;
   try { await jpost("/api/project/archive"); location.reload(); } catch (e) { alert(e.message); }
 };
 async function pollRun() {
-  const r = await api("/api/run").catch(() => null); if (!r) return;
-  $("#runState").textContent = r.state + (r.current ? " · " + r.current : "");
-  $("#runLog").textContent = r.log.join("\n");
-  $("#runBtn").disabled = r.state === "running" || r.state === "waiting";
-  if (r.state === "done" && !window._reelShown) { window._reelShown = 1; showReel(); }
+  const r = await api("/api/run").catch(() => null);
+  if (!r) return;
+  const active = r.state === "running" || r.state === "waiting";
+  const dotCls = active ? "warn" : r.state === "done" ? "ok" : r.state === "error" ? "bad" : "";
+  $("#runState").innerHTML = `<span class="dot ${dotCls}"></span>${esc(r.state + (r.current ? " · " + r.current : ""))}`;
+  $("#runLog").textContent = (r.log || []).join("\n");
+  $("#runBtn").disabled = active;
+  $("#stopBtn").disabled = !active;
+  if (r.state === "done" && !window._reelShown) { window._reelShown = 1; refreshExports(); }
   if (r.state !== "done") window._reelShown = 0;
 }
-async function showReel() {
-  const sum = await api("/api/export/latest").catch(() => null); if (!sum) return;
-  $("#reel").innerHTML = `<h2>Your reel</h2><video class="reel" src="${sum}?t=${Date.now()}" controls></video>`;
+
+// Models tab
+function priceLabel(m) {
+  const p = m.pricing || {};
+  const v = p.prompt ?? p.request;
+  const n = Number(v);
+  return v != null && !isNaN(n) && n > 0 ? ` · $${n < 0.001 ? (n * 1e6).toFixed(2) + "/M tok" : n.toFixed(3)}` : "";
 }
-setInterval(pollRun, 2500);
+const KINDS = [
+  ["llm", "Brief & planning (LLM)"],
+  ["image", "Character views (image)"],
+  ["video", "Video generation"],
+  ["tts", "Voiceover (TTS)"],
+];
+async function loadModelKind(kind, title) {
+  let box = $(`#mbox-${kind}`);
+  if (!box) {
+    $("#modelPickers").insertAdjacentHTML("beforeend", `
+      <div class="model-box" id="mbox-${kind}">
+        <div class="model-box-head">
+          <label for="m-${kind}">${esc(title)}</label>
+          <span class="tag" id="cnt-${kind}">Loading…</span>
+        </div>
+        <input list="dl-${kind}" id="m-${kind}" value="${esc(settings.models?.[kind] || "")}" placeholder="Loading models…">
+        <datalist id="dl-${kind}"></datalist>
+        <div class="hint" id="h-${kind}"></div>
+        <div id="err-${kind}"></div>
+      </div>`);
+    box = $(`#mbox-${kind}`);
+  }
+  const cnt = $(`#cnt-${kind}`), input = $(`#m-${kind}`), hint = $(`#h-${kind}`), errEl = $(`#err-${kind}`);
+  cnt.textContent = "Loading…"; cnt.className = "tag"; errEl.innerHTML = "";
+  try {
+    const list = await api(`/api/models/${kind}`);
+    $(`#dl-${kind}`).innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}${priceLabel(m)}</option>`).join("");
+    cnt.textContent = `${list.length} available`; cnt.className = "tag accent";
+    const show = () => {
+      const m = list.find(x => x.id === input.value);
+      hint.textContent = m ? (m.description || "Selected OpenRouter model.") : "";
+    };
+    input.placeholder = `Search ${list.length} models…`;
+    input.onfocus = () => { input.dataset.prev = input.value; input.value = ""; };
+    input.onblur = () => { if (!input.value) input.value = input.dataset.prev || ""; };
+    input.onchange = async () => {
+      if (!list.find(x => x.id === input.value)) {
+        hint.textContent = "Pick a model ID from the dropdown list.";
+        return;
+      }
+      settings = await api("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ models: { [kind]: input.value } })
+      });
+      if (kind === "video") videoModels = list;
+      show();
+      hint.textContent = "Saved · " + hint.textContent;
+    };
+    show();
+  } catch (e) {
+    cnt.textContent = "Unavailable"; cnt.className = "tag error";
+    input.placeholder = settings.models?.[kind] || "Model slug";
+    hint.textContent = "";
+    errEl.innerHTML = `<div class="err-box"><span>Could not load list: ${esc(e.message)}</span><button type="button" data-retry="${kind}">Retry</button></div>`;
+    errEl.querySelector("button").onclick = () => loadModelKind(kind, title);
+  }
+}
+function loadModels(force = false) {
+  const wrap = $("#modelPickers");
+  if (wrap.dataset.ready && !force) return;
+  wrap.dataset.ready = 1;
+  KINDS.forEach(([k, t]) => loadModelKind(k, t));
+}
+$("#refreshModelsBtn").onclick = () => loadModels(true);
+
+$("#saveCost").onclick = async () => {
+  await api("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cost: { max_per_project_usd: Number($("#maxCost").value) } })
+  });
+  $("#costSavedMsg").textContent = "Saved";
+  setTimeout(() => $("#costSavedMsg").textContent = "", 2000);
+  refreshCost();
+};
+
+async function loadEngines() {
+  const st = await api("/api/engines").catch(() => null);
+  if (!st) return;
+  engineStatus = st;
+  const hfHint = $("#hfHint");
+  if (hfHint) {
+    hfHint.textContent = st.hyperframes?.cli_installed
+      ? "HyperFrames CLI ready"
+      : "HyperFrames builds HTML package (install CLI to render MP4)";
+  }
+  const grid = $("#engineGrid");
+  if (!grid) return;
+  const rows = [
+    ["FFmpeg", st.ffmpeg?.available, st.ffmpeg?.version || "Not found"],
+    ["ffprobe", st.ffprobe?.available, st.ffprobe?.version || "Not found"],
+    ["Node.js", st.node?.available, st.node?.version || "Need 22.19+ for HyperFrames"],
+    ["HyperFrames CLI", st.hyperframes?.cli_installed, st.hyperframes?.cli_installed ? "Installed" : "Optional (exports HTML ready)"],
+  ];
+  grid.innerHTML = rows.map(([name, ok, ver]) => `
+    <div class="engine-item">
+      <div><div class="name">${esc(name)}</div><div class="ver">${esc(ver)}</div></div>
+      <span class="tag ${ok ? "approved" : "planned"}">${ok ? "Ready" : "Optional"}</span>
+    </div>`).join("");
+}
+
+// Vault tab
+async function loadChars() {
+  const wrap = $("#chars");
+  try {
+    const list = await api("/api/characters");
+    if (!list.length) {
+      wrap.innerHTML = `
+        <div class="empty-state">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <b>No characters or anchors yet</b>
+          <p>Add a character above with 1–2 images to keep faces, colors, and style consistent across every shot.</p>
+        </div>`;
+      return;
+    }
+    wrap.innerHTML = list.map(c => `
+      <div class="char-card">
+        <img src="${c.images?.[0] ? "/files/" + String(c.images[0]).replace(/^.*?(characters\/)/, "$1") : ""}" onerror="this.style.visibility='hidden'" alt="${esc(c.name)}">
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <b>${esc(c.name)}</b>
+            <span class="tag">${esc(prettyLabel(c.kind))}</span>
+            <span class="tag accent">${(c.images || []).length} ref${(c.images || []).length === 1 ? "" : "s"}</span>
+          </div>
+          <div class="muted" style="font-size:13px;margin-top:2px;">${esc(c.style_notes || "No style notes")}</div>
+        </div>
+        ${c.kind === "character" ? `<button class="btn sm ghost" onclick="fillViews('${esc(c.name)}',this)">Generate missing views</button>` : ""}
+      </div>`).join("");
+  } catch (e) {
+    wrap.innerHTML = `<div class="err-box"><span>Could not load vault: ${esc(e.message)}</span><button type="button" onclick="loadChars()">Retry</button></div>`;
+  }
+}
+async function fillViews(name, b) {
+  b.disabled = true; b.textContent = "Generating…";
+  try {
+    await jpost(`/api/characters/${encodeURIComponent(name)}/fill-views`);
+    loadChars();
+  } catch (e) {
+    alert(e.message);
+    b.disabled = false;
+    b.textContent = "Generate missing views";
+  }
+}
+$("#cAdd").onclick = async () => {
+  const fd = new FormData();
+  fd.append("name", $("#cName").value);
+  fd.append("kind", $("#cKind").value);
+  fd.append("style_notes", $("#cNotes").value);
+  [...$("#cImages").files].forEach(f => fd.append("images", f));
+  $("#cErr").textContent = "";
+  try {
+    await api("/api/characters", { method: "POST", body: fd });
+    $("#cName").value = ""; $("#cNotes").value = ""; $("#cImages").value = "";
+    resetCharPicker();
+    loadChars();
+  } catch (e) {
+    $("#cErr").textContent = e.message;
+  }
+};
+
 init();
 </script>
 </body>

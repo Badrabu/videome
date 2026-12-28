@@ -352,3 +352,16 @@ python -m videome.server        # open http://localhost:8000
 ```
 
 Create (paste content, plan, shot board with generate/approve/reject, export), Models (pick any OpenRouter model per role; saved to `config/user_overrides.json`), and Characters (vault). The CLI `python -m videome run` still works.
+
+## Optional HyperFrames packaging
+
+Alongside the default FFmpeg reel export, you can package approved shots into an editable 9:16 [HyperFrames](https://github.com/heygen-com/hyperframes) HTML composition (animated intro hook, beat captions, and outro CTA):
+
+```bash
+python -m videome export --hyperframes --hf-title "My Hook" --hf-outro "Follow for more" --hf-theme playful
+# Optional local MP4 render (requires Node.js 22.19+, FFmpeg, and hyperframes CLI):
+npm install -g hyperframes
+python -m videome export --hyperframes --hf-render
+```
+
+You can also trigger this from **Create → HyperFrames packaging options → Export HyperFrames** in the web UI.
